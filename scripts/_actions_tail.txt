@@ -1,0 +1,163 @@
+export type PlaceOrderResult =
+  | { ok: true; orderId: string; orderNumber: string; accessToken: string; redirectUrl?: string }
+  | { ok: false; error: string; fieldErrors?: Record<string, string[]> }
+
+async function applyCouponAtomically(
+  admin: ReturnType<typeof createAdminClient>,
+  code: string,
+  orderId: string,
+  userId: string | null,
+  subtotal: number,
+): Promise<{ ok: true; code: string; discountAmount: number } | { ok: false; error: string }> {
+  const c = code.trim().toUpperCase()
+  const { data: crow } = await admin.from('coupons').select('id').eq('code', c).maybeSingle()
+  if (!crow?.id) return { ok: false, error: 'coupon' }
+  const { data, error } = await admin.rpc('consume_coupon', {
+    p_coupon_id: crow.id,
+    p_order_id: orderId,
+    p_user_id: userId,
+    p_subtotal: subtotal,
+  })
+  if (error) return { ok: false, error: 'coupon' }
+  const res = data as any
+  if (!res?.ok) return { ok: false, error: res?.error || 'coupon' }
+  return { ok: true, code: res.code || c, discountAmount: Number(res.discount_amount || 0) }
+}
+
+export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
+  const rl = await checkRateLimit(await rateKey('place_order'), { limit: 8, windowMs: 10 * 60 * 1000 })
+  if (!rl.ok) return { ok: false, error: 'rate_limited' }
+
+  const parsed = checkoutSchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, error: 'invalid', fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]> }
+  }
+  const v = parsed.data
+  if (!EGYPT_GOVERNORATES.some((g) => g.id === v.governorate)) return { ok: false, error: 'invalid_governorate' }
+  if (v.paymentMethod !== 'cod' && !isPaymobConfigured(v.paymentMethod)) return { ok: false, error: 'paymob_not_configured' }
+  try { requireDb() } catch (e: any) { return { ok: false, error: e?.message || 'db_not_configured' } }
+
+  const admin = createAdminClient()
+  const resolved = await resolveItems(admin, v.items)
+  if (!resolved.ok) return { ok: false, error: resolved.error }
+  const stockCheck = validateStock(resolved.items)
+  if (!stockCheck.ok) return { ok: false, error: 'stock' }
+
+  const subtotal = cartSubtotal(resolved.items)
+  const shipping = await getShippingQuote(v.governorate, subtotal)
+  if (!shipping.ok) return { ok: false, error: shipping.error }
+  if (v.couponCode) {
+    const pre = await validateCoupon(v.couponCode, subtotal)
+    if (!pre.ok) return { ok: false, error: 'coupon' }
+  }
+
+  let discountAmount = 0
+  let couponCode: string | null = null
+  const totalBeforeCoupon = Math.max(0, subtotal + shipping.rate)
+  const orderNumber = `AEG-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+
+  let userId: string | null = null
+  try { const supabase = await createClient(); const { data } = await supabase.auth.getUser(); userId = data.user?.id || null } catch {}
+
+  const { data: prodRows } = await admin.from('products').select('id,slug').in('slug', resolved.items.map((i) => i.slug))
+  const idBySlug = new Map((prodRows || []).map((p: any) => [p.slug, p.id]))
+  const isCod = v.paymentMethod === 'cod'
+  const { data: order, error: oerr } = await admin.from('orders').insert({
+    order_number: orderNumber, user_id: userId, status: 'pending', payment_method: v.paymentMethod, payment_status: 'pending',
+    customer_name: v.fullName, customer_email: v.email || null, customer_phone: v.phone,
+    governorate: v.governorate, city: v.city, area: v.area || null, street: v.street,
+    building: v.building || null, floor: v.floor || null, apartment: v.apartment || null, shipping_notes: v.notes || null,
+    subtotal, discount_amount: 0, shipping_cost: shipping.rate, total: totalBeforeCoupon, coupon_code: null, locale: v.locale,
+  }).select('id,order_number').single()
+  if (oerr || !order) return { ok: false, error: 'create_order' }
+
+  const itemsPayload = resolved.items.map((i) => ({
+    order_id: order.id, product_id: idBySlug.get(i.slug) || null, product_slug: i.slug, name: i.name, sku: i.sku || null,
+    unit_price: effectiveUnitPrice(i), quantity: i.quantity, line_total: effectiveUnitPrice(i) * i.quantity,
+  }))
+  const { error: ierr } = await admin.from('order_items').insert(itemsPayload)
+  if (ierr) { await admin.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', order.id); return { ok: false, error: 'create_items' } }
+
+  if (v.couponCode) {
+    const consumed = await applyCouponAtomically(admin, v.couponCode, order.id, userId, subtotal)
+    if (!consumed.ok) { await admin.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', order.id); return { ok: false, error: 'coupon' } }
+    discountAmount = consumed.discountAmount; couponCode = consumed.code
+    await admin.from('orders').update({ discount_amount: discountAmount, coupon_code: couponCode, total: Math.max(0, subtotal - discountAmount + shipping.rate) }).eq('id', order.id)
+  }
+
+  const accessToken = createOrderAccessToken(order.id).token
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:4886'
+  const confirmationUrl = `${siteUrl}/${v.locale}/order-confirmation/${order.id}?t=${encodeURIComponent(accessToken)}`
+
+  if (isCod) {
+    const { data: commit } = await admin.rpc('commit_order_stock', { p_order_id: order.id })
+    if ((commit as any)?.ok === false) { await admin.from('orders').update({ status: 'cancelled', payment_status: 'failed' }).eq('id', order.id); return { ok: false, error: 'stock_commit' } }
+    await admin.from('orders').update({ status: 'confirmed' }).eq('id', order.id).eq('status', 'pending')
+    await admin.from('order_status_history').insert({ order_id: order.id, from_status: 'pending', to_status: 'confirmed', note: 'COD order placed', actor: 'system' })
+    sendOrderEmails({ orderId: order.id, orderNumber: order.order_number, locale: v.locale }).catch(() => {})
+    return { ok: true, orderId: order.id, orderNumber: order.order_number, accessToken }
+  }
+
+  await admin.from('order_status_history').insert({ order_id: order.id, from_status: null, to_status: 'pending', note: 'Awaiting payment', actor: 'system' })
+  try {
+    const intent = await gatewayFor(v.paymentMethod).createIntent({
+      orderId: order.id, orderNumber: order.order_number, amountCents: Math.round(Math.max(0, subtotal - discountAmount + shipping.rate) * 100),
+      currency: 'EGP', method: v.paymentMethod, customer: { name: v.fullName, email: v.email || null, phone: v.phone }, locale: v.locale, returnUrl: confirmationUrl,
+    })
+    if (intent.reference) await admin.from('orders').update({ paymob_order_id: intent.reference }).eq('id', order.id)
+    return { ok: true, orderId: order.id, orderNumber: order.order_number, accessToken, redirectUrl: intent.redirectUrl || intent.iframeUrl }
+  } catch (e: any) {
+    await admin.from('orders').update({ status: 'cancelled', payment_status: 'failed' }).eq('id', order.id)
+    return { ok: false, error: e?.message || 'payment_intent' }
+  }
+}
+
+export type OrderAccess = { token?: string | null; allowOwner?: boolean }
+
+export async function getOrderById(orderId: string, access?: OrderAccess) {
+  if (!isSupabaseConfigured()) return null
+  try {
+    const admin = createAdminClient()
+    const { data: order } = await admin.from('orders').select('*').eq('id', orderId).maybeSingle()
+    if (!order) return null
+    let authorized = false
+    if (access?.token && verifyOrderAccessToken(orderId, access.token)) authorized = true
+    if (!authorized && access?.allowOwner !== false) {
+      try { const supabase = await createClient(); const { data: u } = await supabase.auth.getUser(); if (u.user && order.user_id && u.user.id === order.user_id) authorized = true } catch {}
+    }
+    if (!authorized) return null
+    const { data: items } = await admin.from('order_items').select('*').eq('order_id', orderId)
+    return { order, items: items || [] }
+  } catch { return null }
+}
+
+/** Server-only: fetch order without guest token check (trusted internal paths). */
+export async function getOrderByIdInternal(orderId: string) {
+  if (!isSupabaseConfigured()) return null
+  try {
+    const admin = createAdminClient()
+    const { data: order } = await admin.from('orders').select('*').eq('id', orderId).maybeSingle()
+    if (!order) return null
+    const { data: items } = await admin.from('order_items').select('*').eq('order_id', orderId)
+    return { order, items: items || [] }
+  } catch { return null }
+}
+
+export async function getMyOrders() {
+  if (!isSupabaseConfigured()) return []
+  try {
+    const supabase = await createClient(); const { data: u } = await supabase.auth.getUser(); if (!u.user) return []
+    const { data } = await supabase.from('orders').select('id,order_number,status,payment_status,payment_method,total,created_at,locale').eq('user_id', u.user.id).order('created_at', { ascending: false })
+    return data || []
+  } catch { return [] }
+}
+
+export async function requestOrderCancel(orderId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: 'not_configured' }
+  try {
+    const supabase = await createClient(); const { data: u } = await supabase.auth.getUser(); if (!u.user) return { ok: false, error: 'auth' }
+    const { data } = await supabase.from('orders').update({ cancel_requested: true, cancel_reason: 'customer_request' }).eq('id', orderId).eq('user_id', u.user.id).eq('status', 'pending').select('id').maybeSingle()
+    if (!data) return { ok: false, error: 'not_pending' }
+    return { ok: true }
+  } catch { return { ok: false, error: 'failed' } }
+}

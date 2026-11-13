@@ -1,0 +1,155 @@
+import { Mail, MessageCircle, Phone } from 'lucide-react'
+import { getLocale, getTranslations } from 'next-intl/server'
+import { Logo } from '@/components/brand/Logo'
+import { NewsletterForm } from '@/components/layout/NewsletterForm'
+import { Container } from '@/components/ui/Container'
+import { PaymentMarks } from '@/components/ui/PaymentMarks'
+import { Link } from '@/i18n/navigation'
+import { pick } from '@/lib/catalog'
+import { getCategories, getPolicies } from '@/lib/data'
+import { site, whatsappLink } from '@/lib/site'
+
+const quickLinks = [
+  { key: 'about', href: '/about' },
+  { key: 'categories', href: '/categories' },
+  { key: 'offers', href: '/offers' },
+  { key: 'blog', href: '/blog' },
+  { key: 'downloads', href: '/downloads' },
+  { key: 'support', href: '/support' },
+] as const
+
+export async function Footer() {
+  const locale = await getLocale()
+  const t = await getTranslations('footer')
+  const tn = await getTranslations('nav')
+  const [categories, policies] = await Promise.all([getCategories(), getPolicies()])
+  const year = new Date().getFullYear()
+
+  return (
+    <footer className="mt-24 bg-ink text-white/70">
+      <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <Logo tone="light" />
+          <p className="mt-4 max-w-xs text-sm leading-relaxed">{t('tagline')}</p>
+          {site.socials.length > 0 ? (
+            <ul className="mt-5 flex flex-wrap gap-2">
+              {site.socials.map((social) => (
+                <li key={social.href}>
+                  <a
+                    href={social.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-full border border-white/15 px-3 py-1.5 text-xs font-medium transition hover:text-white"
+                  >
+                    {social.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+
+        <div>
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
+            {t('quickLinks')}
+          </h2>
+          <ul className="mt-4 space-y-2.5">
+            {quickLinks.map((link) => (
+              <li key={link.key}>
+                <Link href={link.href} className="text-sm transition hover:text-white">
+                  {tn(link.key)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
+            {t('contact')}
+          </h2>
+          <ul className="mt-4 space-y-3 text-sm">
+            <li>
+              <a href={site.phoneHref} className="inline-flex items-center gap-2 transition hover:text-white">
+                <Phone className="size-4" aria-hidden="true" />
+                <span dir="ltr">{site.phone}</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href={whatsappLink()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 transition hover:text-white"
+              >
+                <MessageCircle className="size-4" aria-hidden="true" />
+                <span dir="ltr">{site.whatsapp}</span>
+              </a>
+            </li>
+            <li>
+              <a href={site.emailHref} className="inline-flex items-center gap-2 transition hover:text-white">
+                <Mail className="size-4" aria-hidden="true" />
+                <span dir="ltr">{site.email}</span>
+              </a>
+            </li>
+            <li className="text-xs leading-relaxed text-white/50">
+              {pick(site.hours, locale)} · {pick(site.address, locale)}
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
+            {t('newsletterTitle')}
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed">{t('newsletterBody')}</p>
+          <NewsletterForm />
+        </div>
+      </Container>
+
+      <div className="border-t border-white/10">
+        <Container className="flex flex-col gap-6 py-7 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50">
+              {t('legal')}
+            </h2>
+            <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs">
+              {policies.map((policy) => (
+                <li key={policy.slug}>
+                  <Link href={`/policies/${policy.slug}`} className="transition hover:text-white">
+                    {pick(policy.title, locale)}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50">
+              {t('payments')}
+            </h2>
+            <PaymentMarks className="mt-2" />
+          </div>
+
+          <div className="text-xs lg:text-end">
+            <p className="font-medium text-white/80">
+              © {year} {pick(site.name, locale)}
+            </p>
+            <p className="mt-1 text-white/50">{t('rights')}</p>
+            <p className="mt-1 text-[11px] text-white/40">{t('note')}</p>
+          </div>
+        </Container>
+      </div>
+
+      <div className="border-t border-white/10">
+        <Container className="flex flex-wrap gap-x-5 gap-y-2 py-5 text-[11px] text-white/40">
+          {categories.slice(0, 5).map((category) => (
+            <Link key={category.slug} href={`/categories/${category.slug}`} className="hover:text-white/70">
+              {pick(category.name, locale)}
+            </Link>
+          ))}
+        </Container>
+      </div>
+    </footer>
+  )
+}

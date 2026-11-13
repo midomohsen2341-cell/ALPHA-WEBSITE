@@ -1,0 +1,386 @@
+import type { Metadata } from 'next'
+import { getTranslations, setRequestLocale } from 'next-intl/server'
+import { ProductCard } from '@/components/catalog/ProductCard'
+import { ProductsToolbar } from '@/components/catalog/ProductsToolbar'
+import { Container } from '@/components/ui/Container'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Reveal } from '@/components/ui/Reveal'
+import { Link } from '@/i18n/navigation'
+import { pick } from '@/lib/catalog'
+import { cx } from '@/lib/cx'
+import { countProductsInSubcategory, getBrandItems, getCategories, getProducts } from '@/lib/data'
+
+/**
+ * Products URL params (stable, URL-synced):
+ *   category    - main category slug
+ *   subcategory - subcategory slug (shown/filtered only when it has products; cleared if invalid/empty)
+ *   brand       - brand slug
+ *   priceMin    - minimum price (EGP, integer)
+ *   priceMax    - maximum price (EGP, integer)
+ *   rating      - minimum average rating (1-5)
+ *   sort        - featured | new | price-asc | price-desc | name-asc | name-desc (default: featured)
+ *   pageSize    - 12 | 24 | 48 (default: 12)
+ *   page        - 1-based page number
+ */
+
+type Props = {
+  params: Promise<{ locale: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}
+
+function one(v: string | string[] | undefined): string | undefined {
+  return Array.isArray(v) ? v[0] : v
+}
+
+function int(v: string | undefined): number | undefined {
+  if (!v) return undefined
+  const n = Number(v)
+  return Number.isFinite(n) ? n : undefined
+}
+
+const ALLOWED_SORTS = new Set(['featured', 'new', 'price-asc', 'price-desc', 'name-asc', 'name-desc'])
+const ALLOWED_SIZES = new Set([12, 24, 48])
+
+function buildHref(base: Record<string, string | undefined>, patch: Record<string, string | undefined>) {
+  const params = new URLSearchParams()
+  const merged = { ...base, ...patch }
+  for (const [k, v] of Object.entries(merged)) {
+    if (v) params.set(k, v)
+  }
+  const qs = params.toString()
+  return qs ? `/products?${qs}` : '/products'
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale } = await params
+  const t = await getTranslations({ locale, namespace: 'products' })
+  return { title: t('pageTitle'), description: t('pageDescription') }
+}
+
+export default async function ProductsPage({ params, searchParams }: Props) {
+  const { locale } = await params
+  const spRaw = await searchParams
+  setRequestLocale(locale)
+
+  const t = await getTranslations('products')
+  const tn = await getTranslations('nav')
+
+  const [categories, allProducts, brandItems] = await Promise.all([
+    getCategories(),
+    getProducts(),
+    getBrandItems(),
+  ])
+
+  const sp = {
+    category: one(spRaw.category),
+    subcategory: one(spRaw.subcategory),
+    brand: one(spRaw.brand),
+    priceMin: one(spRaw.priceMin),
+    priceMax: one(spRaw.priceMax),
+    rating: one(spRaw.rating),
+    sort: one(spRaw.sort),
+    pageSize: one(spRaw.pageSize),
+    page: one(spRaw.page),
+  }
+
+  const activeCategory = sp.category ? categories.find((c) => c.slug === sp.category) : undefined
+  // Hide empty subcategories automatically (Phase 1.8): only show subcats that have products.
+  const visibleSubcategories = activeCategory?.subcategories
+    ? (
+        await Promise.all(
+          activeCategory.subcategories.map(async (s) => ({
+            sub: s,
+            count: await countProductsInSubcategory(activeCategory.slug, s.slug),
+          })),
+        )
+      ).filter((x) => x.count > 0)
+    : []
+  const activeSubcategory =
+    sp.subcategory && visibleSubcategories.some((x) => x.sub.slug === sp.subcategory) ? sp.subcategory : undefined
+
+  const baseParams: Record<string, string | undefined> = {
+    category: sp.category,
+    subcategory: activeSubcategory,
+    brand: sp.brand,
+    priceMin: sp.priceMin,
+    priceMax: sp.priceMax,
+    rating: sp.rating,
+    sort: sp.sort,
+    pageSize: sp.pageSize,
+  }
+
+  // --- filtering ---
+  let filtered = allProducts
+  if (sp.category) filtered = filtered.filter((p) => p.category === sp.category)
+  if (activeSubcategory) filtered = filtered.filter((p) => p.subcategory === activeSubcategory)
+  if (sp.brand) filtered = filtered.filter((p) => p.brand === sp.brand)
+  const minP = int(sp.priceMin)
+  const maxP = int(sp.priceMax)
+  if (minP !== undefined) filtered = filtered.filter((p) => p.price >= minP)
+  if (maxP !== undefined) filtered = filtered.filter((p) => p.price <= maxP)
+  const minRating = int(sp.rating)
+  if (minRating !== undefined && minRating > 0) {
+    filtered = filtered.filter((p) => (p.rating ?? 0) >= minRating)
+  }
+
+  // --- sorting ---
+  const sort = ALLOWED_SORTS.has(sp.sort || '') ? (sp.sort as string) : 'featured'
+  filtered = [...filtered].sort((a, b) => {
+    switch (sort) {
+      case 'featured':
+        return (Number(!!b.isFeatured) - Number(!!a.isFeatured)) || pick(a.name, locale).localeCompare(pick(b.name, locale))
+      case 'new':
+        return (Number(!!b.isNew) - Number(!!a.isNew)) || pick(a.name, locale).localeCompare(pick(b.name, locale))
+      case 'price-asc':
+        return a.price - b.price
+      case 'price-desc':
+        return b.price - a.price
+      case 'name-desc':
+        return pick(b.name, locale).localeCompare(pick(a.name, locale))
+      case 'name-asc':
+      default:
+        return pick(a.name, locale).localeCompare(pick(b.name, locale))
+    }
+  })
+
+  // --- pagination ---
+  const pageSizeRaw = int(sp.pageSize) ?? 12
+  const pageSize = ALLOWED_SIZES.has(pageSizeRaw as 12 | 24 | 48) ? pageSizeRaw : 12
+  const pageNum = Math.max(1, int(sp.page) || 1)
+  const total = filtered.length
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const safePage = Math.min(pageNum, totalPages)
+  const items = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
+  const from = total === 0 ? 0 : (safePage - 1) * pageSize + 1
+  const to = Math.min(safePage * pageSize, total)
+
+  const hasFilters = !!(sp.category || sp.brand || sp.priceMin || sp.priceMax || sp.rating || activeSubcategory)
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={t('eyebrow')}
+        title={t('pageTitle')}
+        description={t('pageDescription')}
+        breadcrumb={[{ label: tn('home'), href: '/' }, { label: t('pageTitle') }]}
+      />
+
+      <Container className="py-10 sm:py-14">
+        <ProductsToolbar sort={sort} pageSize={pageSize} total={total} from={from} to={to} />
+
+        {/* Main category filters */}
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <Link
+            href="/products"
+            className={cx(
+              'rounded-full border px-3.5 py-1.5 text-xs font-medium transition',
+              !sp.category ? 'border-brand bg-brand text-white' : 'border-line text-ink-soft hover:border-brand hover:bg-brand-tint hover:text-brand',
+            )}
+          >
+            {t('allProducts')}
+          </Link>
+          {categories.map((cat) => {
+            const active = sp.category === cat.slug
+            return (
+              <Link
+                key={cat.slug}
+                href={buildHref(baseParams, { category: active ? undefined : cat.slug, subcategory: undefined, page: undefined })}
+                className={cx(
+                  'rounded-full border px-3.5 py-1.5 text-xs font-medium transition',
+                  active ? 'border-brand bg-brand text-white' : 'border-line text-ink-soft hover:border-brand hover:bg-brand-tint hover:text-brand',
+                )}
+              >
+                {pick(cat.name, locale)}
+              </Link>
+            )
+          })}
+        </div>
+
+        {/* Subcategory filters (only non-empty; only when a category is selected) */}
+        {visibleSubcategories.length > 0 ? (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">{t('allSubcategories')}:</span>
+            {visibleSubcategories.map(({ sub, count }) => {
+              const active = activeSubcategory === sub.slug
+              return (
+                <Link
+                  key={sub.slug}
+                  href={buildHref(baseParams, { subcategory: active ? undefined : sub.slug, page: undefined })}
+                  className={cx(
+                    'rounded-full border px-3 py-1 text-[11px] font-medium transition',
+                    active ? 'border-brand/80 bg-brand-tint text-brand' : 'border-line/80 text-ink-soft hover:border-brand/50 hover:text-brand',
+                  )}
+                >
+                  {pick(sub.name, locale)} <span className="opacity-60">({count})</span>
+                </Link>
+              )
+            })}
+          </div>
+        ) : null}
+
+        {/* Brand / rating / price filters */}
+        <div className="mb-8 flex flex-wrap items-end gap-3 rounded-card border border-line/70 bg-white p-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">{t('allBrands')}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {brandItems.map((b) => {
+                const active = sp.brand === b.slug
+                return (
+                  <Link
+                    key={b.slug}
+                    href={buildHref(baseParams, { brand: active ? undefined : b.slug, page: undefined })}
+                    className={cx(
+                      'rounded-full border px-2.5 py-1 text-[11px] font-medium transition',
+                      active ? 'border-brand bg-brand-tint text-brand' : 'border-line text-ink-soft hover:border-brand/50',
+                    )}
+                  >
+                    {pick(b.name, locale)}
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">{t('rating')}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {[4, 3, 2, 1].map((r) => {
+                const active = String(minRating) === String(r)
+                return (
+                  <Link
+                    key={r}
+                    href={buildHref(baseParams, { rating: active ? undefined : String(r), page: undefined })}
+                    className={cx(
+                      'rounded-full border px-2.5 py-1 text-[11px] font-medium transition',
+                      active ? 'border-brand bg-brand-tint text-brand' : 'border-line text-ink-soft hover:border-brand/50',
+                    )}
+                  >
+                    {t('ratingAndUp', { count: r })}
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+
+          <form action={`/${locale}/products`} method="get" className="flex flex-wrap items-end gap-2">
+            {Object.entries(baseParams).map(([k, v]) =>
+              !['priceMin', 'priceMax', 'page'].includes(k) && v ? <input key={k} type="hidden" name={k} value={v} /> : null,
+            )}
+            <input type="hidden" name="page" value="1" />
+            <label className="flex flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">
+              EGP min
+              <input
+                name="priceMin"
+                type="number"
+                min={0}
+                defaultValue={sp.priceMin}
+                className="w-24 rounded-lg border border-line bg-white px-2 py-1.5 text-sm font-normal normal-case text-ink"
+                placeholder="0"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft/70">
+              EGP max
+              <input
+                name="priceMax"
+                type="number"
+                min={0}
+                defaultValue={sp.priceMax}
+                className="w-24 rounded-lg border border-line bg-white px-2 py-1.5 text-sm font-normal normal-case text-ink"
+                placeholder="—"
+              />
+            </label>
+            <button type="submit" className="rounded-lg border border-brand/30 bg-brand/5 px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand hover:text-white">
+              OK
+            </button>
+          </form>
+
+          {hasFilters ? (
+            <Link
+              href="/products"
+              className="ms-auto rounded-full border border-line px-3 py-1.5 text-xs font-medium text-ink-soft hover:border-brand hover:text-brand"
+            >
+              {t('clearFilters')}
+            </Link>
+          ) : null}
+        </div>
+
+        {/* Grid */}
+        {items.length > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((product, index) => (
+              <Reveal key={product.slug} delay={index * 0.03} className="h-full">
+                <ProductCard product={product} />
+              </Reveal>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-4 py-16 text-center">
+            <p className="text-sm text-ink-soft">{t('noProducts')}</p>
+            <Link
+              href="/products"
+              className="rounded-full border border-brand/30 bg-brand/5 px-5 py-2.5 text-sm font-medium text-brand transition hover:bg-brand hover:text-white"
+            >
+              {t('clearFilters')}
+            </Link>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 ? (
+          <nav className="mt-12 flex flex-wrap items-center justify-center gap-1" aria-label="Pagination">
+            <Link
+              href={buildHref(baseParams, { page: String(Math.max(1, safePage - 1)) })}
+              className={cx(
+                'flex h-9 items-center justify-center rounded-full border border-line px-3 text-sm font-medium text-ink-soft transition hover:bg-brand-tint hover:text-brand',
+                safePage <= 1 ? 'pointer-events-none opacity-40' : '',
+              )}
+            >
+              {t('prev')}
+            </Link>
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter((n) => n === 1 || n === totalPages || Math.abs(n - safePage) <= 1)
+              .reduce<number[]>((acc, n) => {
+                const prev = acc[acc.length - 1]
+                if (prev && prev !== -1 && n - prev > 1) acc.push(-1)
+                acc.push(n)
+                return acc
+              }, [])
+              .map((n, idx) =>
+                n === -1 ? (
+                  <span key={`gap-${idx}`} className="flex h-9 w-9 items-center justify-center text-ink-soft">
+                    …
+                  </span>
+                ) : (
+                  <Link
+                    key={n}
+                    href={buildHref(baseParams, { page: String(n) })}
+                    className={cx(
+                      'flex h-9 w-9 items-center justify-center rounded-full border text-sm font-medium transition',
+                      safePage === n
+                        ? 'border-brand bg-brand text-white'
+                        : 'border-transparent text-ink-soft hover:border-brand hover:bg-brand-tint hover:text-brand',
+                    )}
+                  >
+                    {n}
+                  </Link>
+                ),
+              )}
+            <Link
+              href={buildHref(baseParams, { page: String(Math.min(totalPages, safePage + 1)) })}
+              className={cx(
+                'flex h-9 items-center justify-center rounded-full border border-line px-3 text-sm font-medium text-ink-soft transition hover:bg-brand-tint hover:text-brand',
+                safePage >= totalPages ? 'pointer-events-none opacity-40' : '',
+              )}
+            >
+              {t('next')}
+            </Link>
+          </nav>
+        ) : null}
+      </Container>
+    </>
+  )
+}
+
+export function generateStaticParams() {
+  return []
+}

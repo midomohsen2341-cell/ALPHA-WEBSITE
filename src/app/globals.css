@@ -1,0 +1,106 @@
+@import 'tailwindcss';
+
+/*
+  Design tokens. Deep indigo on white, with a soft gray surface and generous
+  radii. Fonts are injected by next/font in the locale layout.
+*/
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-arabic: var(--font-cairo), var(--font-inter), ui-sans-serif, sans-serif;
+
+  --color-brand: #1a00a8;
+  --color-brand-dark: #12007a;
+  --color-brand-tint: #eeeaff;
+  --color-ink: #0a0a0a;
+  --color-ink-soft: #4b4b58;
+  --color-muted: #f5f5f7;
+  --color-line: #e6e4ef;
+
+  --radius-card: 1.5rem;
+  --radius-tile: 1rem;
+
+  --shadow-soft: 0 30px 60px -40px rgb(18 0 122 / 0.55);
+  --shadow-card: 0 14px 34px -24px rgb(10 10 10 / 0.3);
+
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-float-slow: float 13s ease-in-out infinite;
+  --animate-marquee: marquee 42s linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(-50%, 0, 0);
+    }
+  }
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Cairo reads better without the Latin negative tracking. */
+  html[lang='ar'] body {
+    font-family: var(--font-arabic);
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background: var(--color-brand);
+    color: #ffffff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+
+    /* The marquee should sit still, not snap to its end frame. */
+    .marquee-track {
+      animation: none !important;
+      transform: none !important;
+    }
+  }
+}
+
+/* Faint indigo grid used behind the hero and the page headers. */
+@utility brand-grid {
+  background-image:
+    linear-gradient(to right, rgb(26 0 168 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(26 0 168 / 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 25%, #000 25%, transparent 100%);
+}

@@ -1,0 +1,106 @@
+[
+  {
+    "slug": "how-many-cameras-does-a-shop-need",
+    "date": "2026-09-14",
+    "readingMinutes": 4,
+    "category": { "en": "Surveillance", "ar": "المراقبة" },
+    "title": {
+      "en": "How many cameras does a shop actually need?",
+      "ar": "المحل محتاج كاميرات كام؟"
+    },
+    "excerpt": {
+      "en": "Start with the till and the entrance, then work outward. A practical way to size a camera system without overspending.",
+      "ar": "ابدأ بالكاشير والمدخل وبعدها اتحرك للباقي. طريقة عملية تحدد بيها حجم النظام من غير ما تدفع أكتر من اللازم."
+    },
+    "body": {
+      "en": [
+        "Most shop owners ask for eight cameras before anyone has asked where the till sits. The count matters less than the angles: a camera that covers the till, the entrance and the stockroom door is worth more than four cameras aimed at the same aisle.",
+        "Walk the space after closing and mark what you would want to review after an incident — the cash drawer, the safe, the back door, the shelf where high-value items sit. Each of those becomes a position. Add the entrance and the pavement outside and most small shops land between four and six cameras.",
+        "Then choose the recorder by retention, not by camera count. Two weeks of continuous 4MP recording fills a disk faster than most people expect, and a larger drive is cheaper than adding cameras nobody reviews. Write the retention you want into the quotation so it is checked at handover."
+      ],
+      "ar": [
+        "معظم أصحاب المحلات بيطلبوا 8 كاميرات قبل ما حد يسأل أصلاً الكاشير فين. العدد أقل أهمية من الزوايا: كاميرا واحدة بتغطي الكاشير والمدخل وباب المخزن أهم من أربع كاميرات مصوبة على نفس الممر.",
+        "اتمشى في المكان بعد الغلق وحدد إيه اللي هتحتاج تراجعه بعد أي حادثة — درج النقدية، الخزنة، الباب الخلفي، الرف اللي فيه الحاجات الغالية. كل نقطة من دول مكان كاميرا. ضيف المدخل والرصيف اللي بره وهتلاقي أغلب المحلات الصغيرة بين 4 و6 كاميرات.",
+        "بعدها اختار المسجل على حسب مدة الاحتفاظ مش عدد الكاميرات. أسبوعين تسجيل متواصل بدقة 4 ميجابكسل بيملوا الهارد أسرع مما الناس متوقعة، وهارد أكبر أرخص من كاميرات زيادة محدش بيراجعها. اكتب مدة الاحتفاظ المطلوبة في عرض السعر عشان تتحقق وقت التسليم."
+      ]
+    }
+  },
+  {
+    "slug": "poe-or-wifi-cameras",
+    "date": "2026-08-27",
+    "readingMinutes": 5,
+    "category": { "en": "Networks", "ar": "الشبكات" },
+    "title": {
+      "en": "PoE or WiFi cameras: what to choose for a small office",
+      "ar": "كاميرات PoE ولا واي فاي: تختار إيه لمكتب صغير؟"
+    },
+    "excerpt": {
+      "en": "Wireless is quicker to install, wired is quieter to live with. The honest trade-offs, and when a mix makes sense.",
+      "ar": "اللاسلكي أسرع في التركيب، والسلكي أهدى في الاستخدام. المقايضات الحقيقية، وامتى الخلط بينهم منطقي."
+    },
+    "body": {
+      "en": [
+        "A WiFi camera needs a power socket and a decent signal. That makes it the right answer for a rented office where drilling is not allowed, or for a single camera covering a gate that is far from the rack. It is also the first thing to fail when the microwave, the printer and forty phones share the same access point.",
+        "A PoE camera pulls power and data down one cable to the switch. That means one run per camera, a battery-backed switch on the UPS, and no camera that silently drops off because the access point rebooted. The labour is higher on day one and lower every month after.",
+        "For most offices the practical answer is mixed: PoE for fixed cameras watching doors and the server room, WiFi for a temporary position or a space where cable cannot go. Whichever you pick, keep cameras on their own VLAN and check that the recorder is on the same UPS as the switch."
+      ],
+      "ar": [
+        "كاميرا الواي فاي محتاجة بريزة كهرباء وإشارة كويسة. ده بيخليها الحل المناسب لمكتب إيجار مش مسموح فيه بالخرق، أو لكاميرا واحدة على بوابة بعيدة عن الراك. وهي كمان أول حاجة بتفصل لما الميكروويف والطابعة وأربعين موبايل يشاركوا نفس نقطة الوصول.",
+        "كاميرا PoE بتسحب الكهرباء والبيانات في كابل واحد للويتش. يعني تمديد واحد لكل كاميرا، وسويتش على UPS، ومفيش كاميرا بتفصل في الهدوء لأن نقطة الوصول عملت إعادة تشغيل. التكلفة أعلى أول يوم وأقل كل شهر بعده.",
+        "لأغلب المكاتب الحل العملي مخلوط: PoE للكاميرات الثابتة على الأبواب وغرفة السيرفر، وواي فاي لمكان مؤقت أو مساحة مينفعش فيها التمديد. مهما اخترت، خلي الكاميرات على VLAN لوحدها وتأكد إن المسجل على نفس UPS الويتش."
+      ]
+    }
+  },
+  {
+    "slug": "ups-runtime-shorter-than-advertised",
+    "date": "2026-07-30",
+    "readingMinutes": 4,
+    "category": { "en": "Backup power", "ar": "الطاقة الاحتياطية" },
+    "title": {
+      "en": "Why your UPS runtime is shorter than the box claims",
+      "ar": "ليه مدة تشغيل الـ UPS أقل من المكتوب على العلبة؟"
+    },
+    "excerpt": {
+      "en": "The number on the box assumes a load you probably do not have. How to size backup power around real watts.",
+      "ar": "الرقم المكتوب على العلبة بيفترض حمل غالبًا مش عندك. إزاي تحسب الطاقة الاحتياطية بالواط الحقيقي."
+    },
+    "body": {
+      "en": [
+        "A 1500VA unit is often advertised with a runtime measured at half load, with a new battery and a resistive test load. Your rack is neither new nor resistive: a switch, a recorder and a router draw a steady load with short peaks, and the battery has been sitting in a warm room for two years.",
+        "Start from watts, not volt-amperes. Add up the nameplate wattage of everything you need to keep alive, then derate the UPS to about 70 percent so it is not running flat out. If the total is 600W, a 900W unit is a better fit than a 1500VA unit pushed to its limit.",
+        "Then decide what actually has to stay on. Keeping the recorder, the switch and one workstation alive for twenty minutes is usually enough to close a transaction and shut down cleanly. Test the runtime once a year with the real load, and replace batteries around the three-year mark whether or not they have failed yet."
+      ],
+      "ar": [
+        "وحدة 1500 فولت أمبير بيتكتب عليها مدة تشغيل مقاسة على نصف الحمل، ببطارية جديدة وحمل اختبار مقاومي. الراك بتاعك لا جديد ولا مقاومي: سويتش ومسجل وراوتر بيسحبوا حمل ثابت مع قمم قصيرة، والبطارية قعدت في أوضة دافئة سنتين.",
+        "ابدأ بالواط مش الفولت أمبير. اجمع قدرة كل جهاز محتاج يفضل شغال، وبعدها نزّل الحمل على الوحدة لحوالي 70% عشان ما تشتغلش على أقصى قدرتها. لو الإجمالي 600 واط، وحدة 900 واط أنسب من 1500 فولت أمبير مشدودة لآخرها.",
+        "بعد كده حدد إيه اللي لازم يفضل شغال فعلاً. تخلي المسجل والسويتش وجهاز عمل واحد شغالين 20 دقيقة عادةً كفاية تقفل عملية وتحتفظ بالبيانات بأمان. اختبر المدة مرة كل سنة على الحمل الحقيقي، وغيّر البطاريات عند حدود 3 سنين سواء بايظة ولا لأ."
+      ]
+    }
+  },
+  {
+    "slug": "access-control-for-a-small-clinic",
+    "date": "2026-06-18",
+    "readingMinutes": 5,
+    "category": { "en": "Access control", "ar": "التحكم في الدخول" },
+    "title": {
+      "en": "Access control for a small clinic: cards, faces or both?",
+      "ar": "التحكم في الدخول لعيادة صغيرة: كروت ولا وش ولا الاتنين؟"
+    },
+    "excerpt": {
+      "en": "One door, two shifts and a queue at reception. What to decide before buying readers and locks.",
+      "ar": "باب واحد وورديتين وطابور على الاستقبال. إيه اللي تحسمه قبل ما تشتري القارئ والقفل."
+    },
+    "body": {
+      "en": [
+        "A clinic usually needs less technology than the brochure suggests. Staff arrive in two shifts, cleaners need a window, and patients should never reach the stockroom. That is one controlled door, one schedule and a report you can read — not a building-wide system.",
+        "Cards are cheap, replaceable and easy to hand to a new hire. Faces are convenient when staff wear gloves or move between sterile areas, but they need decent lighting and a reader at the right height. In practice many clinics issue cards to everyone and add a face reader on the staff entrance only.",
+        "Decide the lock behaviour before the hardware. A fail-safe lock opens when power is cut, which is what you want on an escape route; a fail-secure lock stays shut, which suits a stockroom. Add a mechanical override, a break-glass point and an exit button, and have the installer demonstrate all three at handover."
+      ],
+      "ar": [
+        "العيادة عادةً محتاجة تكنولوجيا أقل مما بتقوله البروشورات. الموظفين بيجوا ورديتين، عمال النظافة محتاجين فترة محددة، والمرضى ما يوصلوش للمخزن. ده باب واحد متحكم فيه وجدول واحد وتقرير يتقري — مش نظام للمبنى كله.",
+        "الكروت رخيصة وقابلة للاستبدال وسهلة التسليم لموظف جديد. الوش مريح لما الموظفين لابسين جوانتي أو بيتنقلوا بين مناطق معقمة، بس محتاج إضاءة كويسة وقارئ على ارتفاع مناسب. عمليًا كتير من العيادات بتوزع كروت للكل وتضيف قارئ وش على مدخل الموظفين بس.",
+        "احسم سلوك القفل قبل الأجهزة. القفل اللي بيفتح عند انقطاع الكهرباء مناسب لمسار الهروب، والقفل اللي بيفضل مقفول مناسب للمخزن. ضيف مفتاح يدوي ونقطة كسر زجاج وزر خروج، وخلي الفني يجرّب الثلاثة قدامك وقت التسليم."
+      ]
+    }
+  }
+]

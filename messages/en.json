@@ -1,0 +1,469 @@
+{
+  "meta": {
+    "title": "Alpha Solutions | Security & Technology Equipment in Egypt",
+    "description": "Networks, surveillance, access control, POS, sound and backup power for homes and businesses across Egypt — supplied, installed and supported by Alpha Solutions."
+  },
+  "nav": {
+    "home": "Home",
+    "products": "Products",
+    "offers": "Offers",
+    "blog": "Blog",
+    "downloads": "Downloads",
+    "about": "About us",
+    "support": "Support",
+    "contact": "Contact",
+    "why": "Why us",
+    "categories": "Categories",
+    "main": "Main navigation",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "skip": "Skip to content"
+  },
+  "actions": {
+    "browse": "Browse categories",
+    "talk": "Talk to a specialist",
+    "whatsapp": "WhatsApp us",
+    "call": "Call now",
+    "quote": "Request a quote",
+    "viewCategory": "View category",
+    "allCategories": "All categories",
+    "viewAll": "View all categories",
+    "backHome": "Back to home",
+    "readArticle": "Read article",
+    "seeAll": "See all",
+    "learnMore": "Learn more",
+    "addToCart": "Add to cart",
+    "viewCart": "View cart",
+    "checkout": "Checkout",
+    "placeOrder": "Place order",
+    "continueShopping": "Continue shopping",
+    "apply": "Apply",
+    "remove": "Remove",
+    "save": "Save",
+    "cancelRequest": "Request cancellation"
+  },
+  "header": {
+    "search": "Search",
+    "searchTitle": "Search the catalogue",
+    "searchPlaceholder": "Camera, switch, UPS…",
+    "searchHint": "Type a product name, or browse a category below.",
+    "searchEmpty": "Nothing matched. Send the model name on WhatsApp and we will check availability.",
+    "close": "Close",
+    "cart": "Cart",
+    "wishlist": "Wishlist",
+    "account": "Account",
+    "cartTitle": "Your cart",
+    "cartEmpty": "Your cart is empty.",
+    "wishlistTitle": "Saved items",
+    "wishlistEmpty": "Nothing saved yet. Sign-in and saved lists arrive in a later phase.",
+    "accountTitle": "Your account",
+    "accountNote": "Sign-in, order history and saved addresses arrive in a later phase. Until then, order through WhatsApp or the contact form.",
+    "results": "{count, plural, =0 {No results} one {# result} other {# results}}",
+    "browse": "Browse categories",
+    "cartCount": "{count, plural, =0 {Cart} one {Cart (#)} other {Cart (#)}}",
+    "cartTotal": "Subtotal",
+    "viewCart": "View cart",
+    "checkout": "Checkout"
+  },
+  "hero": {
+    "previous": "Previous slide",
+    "next": "Next slide",
+    "slide": "Slide {current} of {total}",
+    "pause": "Pause slideshow",
+    "play": "Play slideshow"
+  },
+  "brands": {
+    "eyebrow": "Brands",
+    "title": "Authorized supply, documented warranty",
+    "note": "Brand slots below are placeholders until the authorized list is confirmed."
+  },
+  "categories": {
+    "eyebrow": "Shop by category",
+    "title": "Ten categories, one supplier",
+    "description": "Every category holds equipment we install and support ourselves, so advice and service come from the same team.",
+    "empty": "Products for this category are being added. Ask us about availability.",
+    "pageTitle": "Categories",
+    "pageDescription": "Browse every category we supply, from surveillance and networks to POS, access control and backup power.",
+    "count": "{count, plural, =0 {No products listed} one {# product} other {# products}}"
+  },
+  "products": {
+    "eyebrow": "Popular picks",
+    "title": "Ready to install",
+    "description": "A small selection from the catalogue. Prices are indicative and confirmed in the quotation.",
+    "priceNote": "Indicative price",
+    "pageTitle": "Products",
+    "pageDescription": "Browse the full catalogue across ten categories — cameras, networks, intercoms, POS, attendance, access control, sound, communication, UPS and accessories.",
+    "allProducts": "All products",
+    "filterBy": "Filter by",
+    "sortBy": "Sort by",
+    "sortFeatured": "Featured",
+    "sortNew": "Newest first",
+    "sortPriceUp": "Price: low to high",
+    "sortPriceDown": "Price: high to low",
+    "sortNameUp": "Name: A to Z",
+    "sortNameDown": "Name: Z to A",
+    "pageSize": "Per page",
+    "rating": "Rating",
+    "ratingAndUp": "{count}+ stars",
+    "allBrands": "All brands",
+    "allSubcategories": "All subcategories",
+    "clearFilters": "Clear filters",
+    "noProducts": "No products match the current filters. Try removing a filter or ask us on WhatsApp.",
+    "showing": "{from}–{to} of {total}",
+    "prev": "Previous",
+    "next": "Next",
+    "detail": {
+      "specs": "Specifications",
+      "priceLabel": "Price",
+      "inquire": "Request a quote",
+      "share": "Share",
+      "new": "New arrival",
+      "featured": "Featured",
+      "noImages": "Product photo coming soon — ask us on WhatsApp.",
+      "relatedProducts": "You may also need",
+      "priceNoteDetail": "Prices are indicative and confirmed in the written quotation.",
+      "allProducts": "All products",
+      "all": "All"
+    }
+  },
+  "why": {
+    "eyebrow": "Why Alpha Solutions",
+    "title": "We sell the system, not just the box",
+    "description": "Choosing equipment is the easy part. Installation, documentation and support are where most suppliers stop.",
+    "items": [
+      {
+        "title": "Advice before the sale",
+        "description": "We size cameras, switches and UPS units around your site, not around what happens to be in stock."
+      },
+      {
+        "title": "Installation by technicians",
+        "description": "Clean cabling, labelled racks and a handover that explains how everything works."
+      },
+      {
+        "title": "Warranty and spare parts",
+        "description": "Documented warranty coverage and replacement parts kept available for what we sell."
+      },
+      {
+        "title": "Support that answers",
+        "description": "A direct line on WhatsApp and phone for the questions that come after installation."
+      }
+    ]
+  },
+  "about": {
+    "eyebrow": "About Alpha Solutions",
+    "title": "We supply, install and support the systems we recommend",
+    "description": "One team handles the advice, the equipment and the follow-up, so nobody has to pass you between a salesman and a technician.",
+    "pageDescription": "Who Alpha Solutions is, how we choose equipment, and what we promise after the installation.",
+    "storyTitle": "Our story",
+    "story": [
+      "Alpha Solutions started in the Egyptian market with a narrow focus: equipment for security, networking and the front desk. Instead of stocking everything, we kept to the categories we could install and support ourselves — cameras, networks, intercoms, POS, attendance, access control, sound, communication, UPS units and the accessories that finish a job.",
+      "That focus shapes how we work. A camera is only useful if the recorder, the switch and the power behind it are sized together, so we plan the whole chain and hand it over tested. When a product does not fit a site, we say so, even when a sale is on the table."
+    ],
+    "missionTitle": "Mission",
+    "mission": "Give homes and businesses in Egypt equipment that works on day one and keeps working — chosen for the site, installed properly and backed by a team that answers the phone.",
+    "visionTitle": "Vision",
+    "vision": "To be the supplier people recommend to a neighbour: clear advice, honest pricing and systems that are still supported years after the invoice.",
+    "valuesEyebrow": "How we work",
+    "valuesTitle": "Six things we do not compromise on",
+    "values": [
+      {
+        "title": "Quality products",
+        "description": "Equipment from production lines we have installed before, not whatever is cheapest that month."
+      },
+      {
+        "title": "Authorized brands",
+        "description": "Supply through authorized channels so the warranty is valid and spare parts stay available."
+      },
+      {
+        "title": "Technical support",
+        "description": "A technical team that can read a network diagram and explain the fix in plain language."
+      },
+      {
+        "title": "Fast delivery",
+        "description": "Stock items dispatched quickly, with special orders given a realistic arrival date."
+      },
+      {
+        "title": "Competitive prices",
+        "description": "Itemised quotations with equipment, installation and warranty written separately."
+      },
+      {
+        "title": "After-sales warranty",
+        "description": "Claims handled on your behalf, with the paperwork kept in one place."
+      }
+    ],
+    "statsEyebrow": "By the numbers",
+    "statsTitle": "Alpha Solutions at a glance",
+    "statsNote": "Placeholder figures, shown until verified numbers are approved.",
+    "brandsTitle": "Brands we supply",
+    "brandsNote": "The authorized brand list is being confirmed.",
+    "teaser": "We kept to the categories we can install and support ourselves. That is why the advice, the equipment and the follow-up come from one team.",
+    "ctaTitle": "Planning a site or replacing an old system?",
+    "ctaBody": "Send the room count, the number of cameras or a photo of the rack, and we will tell you what is worth buying."
+  },
+  "blog": {
+    "eyebrow": "Blog",
+    "title": "Notes from the field",
+    "description": "Practical notes on cameras, networks, access control and power — written from installations, not from brochures.",
+    "latestEyebrow": "From the blog",
+    "latestTitle": "Latest articles",
+    "latestDescription": "What we explain to customers most often, written down once.",
+    "pageDescription": "Practical articles on surveillance, networking, access control and backup power from the Alpha Solutions team.",
+    "readingTime": "{minutes} min read",
+    "published": "Published {date}",
+    "all": "All articles",
+    "empty": "Articles are on the way.",
+    "ctaTitle": "Have a site to plan?",
+    "ctaBody": "Send the details and we will come back with a short recommendation before you spend anything."
+  },
+  "offers": {
+    "eyebrow": "Offers",
+    "title": "Bundles priced around the project",
+    "description": "We do not run site-wide discounts. We price a bundle for the equipment a site actually needs, with installation included in the quotation.",
+    "pageDescription": "Current equipment bundles and quote-based offers from Alpha Solutions.",
+    "note": "Prices on this site are indicative. The written quotation is the final offer.",
+    "ctaTitle": "Tell us the site and we will build the bundle",
+    "ctaBody": "Number of cameras, doors or tills is enough to start. You will receive an itemised offer."
+  },
+  "downloads": {
+    "eyebrow": "Downloads",
+    "title": "Catalogues, datasheets and guides",
+    "description": "The document library is being prepared. Until it is published, ask for the model and we will send the datasheet directly.",
+    "pageDescription": "Request product catalogues, technical datasheets and installation guides from Alpha Solutions.",
+    "request": "Request on WhatsApp",
+    "note": "No PDF files are published yet — requests are answered manually.",
+    "items": [
+      {
+        "title": "Product catalogue",
+        "description": "An overview of the categories we supply, with typical configurations for shops, offices and villas."
+      },
+      {
+        "title": "Technical datasheets",
+        "description": "Manufacturer specifications for a specific model, including ports, power draw and dimensions."
+      },
+      {
+        "title": "Installation guides",
+        "description": "Wiring and configuration notes for the systems we install most often."
+      }
+    ]
+  },
+  "support": {
+    "eyebrow": "Support",
+    "title": "Help with an order, an installation or a fault",
+    "description": "Send the details below and the technical team will reply during working hours. For anything urgent, WhatsApp is faster.",
+    "pageDescription": "Contact Alpha Solutions support for order questions, installation help, faults and warranty claims.",
+    "formTitle": "Send a support request",
+    "formNote": "This form is a preview: submissions are not delivered yet. Use WhatsApp or email for a reply today.",
+    "name": "Full name",
+    "namePlaceholder": "Your name",
+    "phone": "Phone",
+    "phonePlaceholder": "01xxxxxxxxx",
+    "email": "Email",
+    "emailPlaceholder": "you@company.com",
+    "category": "Related category",
+    "categoryPlaceholder": "Choose a category",
+    "message": "What do you need?",
+    "messagePlaceholder": "Order number, device model and a short description of the issue.",
+    "submit": "Send request",
+    "submittedTitle": "Request captured",
+    "submittedBody": "This preview does not send email yet. Message us on WhatsApp for a same-day reply.",
+    "another": "Send another request",
+    "faqEyebrow": "FAQ",
+    "faqTitle": "Questions we get every week",
+    "channelsTitle": "Talk to a person"
+  },
+  "policy": {
+    "notice": "Placeholder text. Final wording is pending legal review.",
+    "updated": "Draft — not yet reviewed",
+    "back": "All policies",
+    "contact": "Questions about this policy? Write to info@alpha-eg.com."
+  },
+  "contact": {
+    "eyebrow": "Contact",
+    "title": "Tell us what you need",
+    "description": "Send a photo of the site or a list of the rooms and we will come back with a clear recommendation and a quotation.",
+    "phone": "Phone",
+    "whatsapp": "WhatsApp",
+    "email": "Email",
+    "hours": "Working hours",
+    "address": "Location",
+    "whatsappNote": "Fastest reply",
+    "stepsTitle": "How an order works",
+    "steps": [
+      {
+        "title": "Describe the site",
+        "description": "Share the space, the number of points and what you want the system to do."
+      },
+      {
+        "title": "Get a quotation",
+        "description": "You receive an itemised offer with equipment, installation and warranty terms."
+      },
+      {
+        "title": "Installation and handover",
+        "description": "Our technicians install, test and walk you through the finished system."
+      }
+    ],
+    "pageTitle": "Contact Alpha Solutions",
+    "pageDescription": "Call, message on WhatsApp or email Alpha Solutions for equipment advice, quotations and after-sales support."
+  },
+  "footer": {
+    "tagline": "Security and technology equipment for homes and businesses across Egypt — supplied, installed and supported.",
+    "quickLinks": "Quick links",
+    "newsletterTitle": "Product notes, once a month",
+    "newsletterBody": "New arrivals, installation tips and current offers. No spam.",
+    "emailPlaceholder": "you@company.com",
+    "subscribe": "Subscribe",
+    "subscribed": "Thanks — the newsletter is not connected yet, so nothing was sent. This form is a preview.",
+    "contact": "Contact",
+    "legal": "Legal",
+    "payments": "Payment methods",
+    "rights": "All rights reserved.",
+    "note": "Brand and payment marks are placeholders."
+  },
+  "category": {
+    "highlights": "What we supply",
+    "back": "All categories",
+    "relatedTitle": "Other categories",
+    "consult": "Not sure which model fits? Send us the details and we will recommend one."
+  },
+  "cart": {
+    "title": "Your cart",
+    "empty": "Your cart is empty.",
+    "emptyNote": "Browse the catalogue and add products to your cart.",
+    "item": "Item",
+    "price": "Price",
+    "qty": "Qty",
+    "total": "Total",
+    "subtotal": "Subtotal",
+    "shipping": "Shipping",
+    "discount": "Discount",
+    "grandTotal": "Total",
+    "checkout": "Proceed to checkout",
+    "continue": "Continue shopping",
+    "remove": "Remove",
+    "stockLimit": "Only {count} left in stock.",
+    "merged": "Your guest cart was merged with your account."
+  },
+  "checkout": {
+    "title": "Checkout",
+    "description": "Complete your details and place your order.",
+    "contact": "Contact information",
+    "fullName": "Full name",
+    "phone": "Phone",
+    "email": "Email (optional)",
+    "shippingAddress": "Shipping address",
+    "governorate": "Governorate",
+    "city": "City / area",
+    "street": "Street address",
+    "building": "Building",
+    "floor": "Floor",
+    "apartment": "Apartment",
+    "notes": "Delivery notes (optional)",
+    "shipping": "Shipping",
+    "shippingCost": "Shipping cost",
+    "freeShipping": "Free shipping",
+    "estimated": "Estimated delivery: {min}-{max} days",
+    "selectGovernorate": "Select governorate",
+    "selectCity": "Select city",
+    "payment": "Payment method",
+    "cod": "Cash on Delivery",
+    "codNote": "Pay when your order arrives.",
+    "paymobCard": "Card (Visa / Mastercard)",
+    "paymobMeeza": "Meeza",
+    "paymobWallet": "Mobile wallet",
+    "paymobNote": "Secure payment via Paymob (sandbox/test supported).",
+    "coupon": "Coupon code",
+    "couponPlaceholder": "Enter code",
+    "couponApplied": "Coupon applied.",
+    "couponInvalid": "Invalid or ineligible coupon.",
+    "summary": "Order summary",
+    "placeOrder": "Place order",
+    "processing": "Placing order…",
+    "guestNote": "You can check out as a guest, or sign in to save addresses and track orders.",
+    "stockError": "Some items are out of stock or exceed available quantity. Please review your cart.",
+    "success": "Order placed",
+    "required": "This field is required."
+  },
+  "order": {
+    "confirmationTitle": "Order confirmed",
+    "confirmationBody": "Thank you. Your order has been received.",
+    "number": "Order number",
+    "status": "Status",
+    "date": "Date",
+    "items": "Items",
+    "shippingTo": "Shipping to",
+    "payment": "Payment",
+    "trackTitle": "Track your order",
+    "historyTitle": "Order history",
+    "detailsTitle": "Order details",
+    "noOrders": "You have no orders yet.",
+    "cancelRequest": "Request cancellation",
+    "cancelRequested": "Cancellation requested",
+    "cancelOnlyPending": "Only pending orders can request cancellation.",
+    "backToOrders": "Back to orders",
+    "invoice": "Invoice (PDF)",
+    "statuses": {
+      "pending": "Pending",
+      "confirmed": "Confirmed",
+      "processing": "Processing",
+      "shipped": "Shipped",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
+    },
+    "paymentStatuses": {
+      "pending": "Pending",
+      "authorized": "Authorized",
+      "paid": "Paid",
+      "failed": "Failed",
+      "refunded": "Refunded",
+      "cancelled": "Cancelled"
+    }
+  },
+  "account": {
+    "title": "My account",
+    "profile": "Profile",
+    "addresses": "Addresses",
+    "orders": "Orders",
+    "signIn": "Sign in",
+    "signUp": "Create account",
+    "signOut": "Sign out",
+    "comingSoon": "Account sign-in and management will be fully enabled with Supabase Auth configuration."
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "signupTitle": "Create account",
+    "forgotTitle": "Forgot password",
+    "resetTitle": "Reset password",
+    "email": "Email",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "fullName": "Full name",
+    "phone": "Phone",
+    "signIn": "Sign in",
+    "signUp": "Create account",
+    "signOut": "Sign out",
+    "forgot": "Forgot password?",
+    "sendReset": "Send reset link",
+    "resetPassword": "Set new password",
+    "backToSignIn": "Back to sign in",
+    "noAccount": "Don't have an account?",
+    "haveAccount": "Already have an account?",
+    "checkEmail": "Check your email for the confirmation or reset link.",
+    "signedOut": "You have been signed out.",
+    "errors": {
+      "invalid": "Invalid email or password.",
+      "invalidEmail": "Enter a valid email address.",
+      "weakPassword": "Password must be at least 8 characters.",
+      "mismatch": "Passwords do not match.",
+      "required": "This field is required.",
+      "rate": "Too many attempts. Please wait and try again.",
+      "generic": "Something went wrong. Please try again.",
+      "config": "Authentication is not configured yet (Supabase).",
+      "samePassword": "New password must be different."
+    }
+  },
+  "invoicePage": {
+    "title": "Invoice",
+    "print": "Print / Save PDF"
+  }
+}

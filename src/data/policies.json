@@ -1,0 +1,157 @@
+[
+  {
+    "slug": "privacy",
+    "title": { "en": "Privacy Policy", "ar": "سياسة الخصوصية" },
+    "description": {
+      "en": "How Alpha Solutions handles the information you send through this site.",
+      "ar": "كيف تتعامل ألفا سوليوشنز مع البيانات التي ترسلها من خلال هذا الموقع."
+    },
+    "sections": [
+      {
+        "heading": { "en": "Information we collect", "ar": "البيانات التي نجمعها" },
+        "body": {
+          "en": "Placeholder: this section will list the details you submit through the quotation and support forms, together with basic technical information such as the pages you visit. Final wording is pending legal review.",
+          "ar": "نص مؤقت: هذا القسم سيوضح البيانات التي ترسلها من خلال نماذج طلب السعر والدعم، مع معلومات تقنية أساسية مثل الصفحات التي تزورها. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "How we use it", "ar": "كيف نستخدمها" },
+        "body": {
+          "en": "Placeholder: information is used to answer your enquiry, prepare quotations and provide after-sales support. We do not sell contact details to third parties. Final wording is pending legal review.",
+          "ar": "نص مؤقت: تُستخدم البيانات للرد على استفسارك وإعداد عروض الأسعار وتقديم الدعم بعد البيع. لا نبيع بيانات التواصل لأطراف أخرى. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "Your choices", "ar": "خياراتك" },
+        "body": {
+          "en": "Placeholder: you can ask us to correct or delete the information we hold about you by writing to info@alpha-eg.com. Final wording is pending legal review.",
+          "ar": "نص مؤقت: يمكنك أن تطلب تصحيح أو حذف البيانات التي نحتفظ بها عنك بمراسلتنا على info@alpha-eg.com. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      }
+    ]
+  },
+  {
+    "slug": "terms",
+    "title": { "en": "Terms of Service", "ar": "شروط الاستخدام" },
+    "description": {
+      "en": "The terms that apply when you browse this site or request a quotation.",
+      "ar": "الشروط التي تسري عند تصفح هذا الموقع أو طلب عرض سعر."
+    },
+    "sections": [
+      {
+        "heading": { "en": "Using this site", "ar": "استخدام الموقع" },
+        "body": {
+          "en": "Placeholder: content is provided for general information and may change without notice. Product specifications follow the manufacturer documentation supplied with each item. Final wording is pending legal review.",
+          "ar": "نص مؤقت: المحتوى مقدم للتعريف العام وقد يتغير دون إشعار. مواصفات المنتجات تتبع مستندات المصنع المرفقة بكل صنف. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "Orders and quotations", "ar": "الطلبات وعروض الأسعار" },
+        "body": {
+          "en": "Placeholder: prices shown on the site are indicative. A quotation, once accepted in writing, is the binding offer and states the equipment, installation scope and payment terms. Final wording is pending legal review.",
+          "ar": "نص مؤقت: الأسعار المعروضة على الموقع استرشادية. عرض السعر بعد قبوله كتابيًا هو العرض الملزم ويحدد المعدات ونطاق التركيب وشروط الدفع. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "Liability", "ar": "المسؤولية" },
+        "body": {
+          "en": "Placeholder: this section will set out the limits of our liability for delays, installation conditions and third-party equipment. Final wording is pending legal review.",
+          "ar": "نص مؤقت: هذا القسم سيحدد حدود مسؤوليتنا عن التأخير وظروف التركيب ومعدات الأطراف الأخرى. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      }
+    ]
+  },
+  {
+    "slug": "shipping",
+    "title": { "en": "Shipping Policy", "ar": "سياسة الشحن" },
+    "description": {
+      "en": "How equipment orders are delivered and what to check on arrival.",
+      "ar": "كيف يتم توصيل طلبات المعدات وما يجب فحصه عند الاستلام."
+    },
+    "sections": [
+      {
+        "heading": { "en": "Delivery areas", "ar": "مناطق التوصيل" },
+        "body": {
+          "en": "Placeholder: delivery is available across Egypt through our own vehicles and courier partners. Charges and any minimum order value are confirmed in the quotation. Final wording is pending legal review.",
+          "ar": "نص مؤقت: التوصيل متاح في أنحاء مصر بسياراتنا وشركاء الشحن. المصاريف وأي حد أدنى للطلب يتم تأكيدها في عرض السعر. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "Lead times", "ar": "مدة التوريد" },
+        "body": {
+          "en": "Placeholder: items in stock are usually delivered within a few working days. Special-order equipment is quoted with an expected arrival date. Final wording is pending legal review.",
+          "ar": "نص مؤقت: الأصناف المتوفرة تُسلَّم عادةً خلال أيام عمل قليلة. المعدات الخاصة تُسعَّر مع تاريخ وصول متوقع. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "Receiving your order", "ar": "استلام الطلب" },
+        "body": {
+          "en": "Placeholder: please inspect cartons and quantities before signing the delivery note, and report any damage within 48 hours. Final wording is pending legal review.",
+          "ar": "نص مؤقت: يرجى فحص الكراتين والكميات قبل توقيع إيصال الاستلام، والإبلاغ عن أي تلف خلال 48 ساعة. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      }
+    ]
+  },
+  {
+    "slug": "returns",
+    "title": { "en": "Return and Refund Policy", "ar": "سياسة الاستبدال والاسترجاع" },
+    "description": {
+      "en": "The conditions for returning equipment and receiving a refund.",
+      "ar": "شروط إرجاع المعدات واستلام المبلغ."
+    },
+    "sections": [
+      {
+        "heading": { "en": "Return window", "ar": "مدة الإرجاع" },
+        "body": {
+          "en": "Placeholder: unopened equipment can be returned within the period stated on your invoice, with the original packaging and receipt. Final wording is pending legal review.",
+          "ar": "نص مؤقت: يمكن إرجاع المعدات غير المفتوحة خلال المدة المذكورة في الفاتورة، مع التغليف الأصلي والإيصال. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "Condition of returned items", "ar": "حالة الأصناف المرتجعة" },
+        "body": {
+          "en": "Placeholder: installed, configured or damaged items cannot be resold as new and may be refused or subject to a restocking charge. Final wording is pending legal review.",
+          "ar": "نص مؤقت: الأصناف المركبة أو المضبوطة أو التالفة لا يمكن بيعها كجديدة وقد تُرفض أو يُطبق عليها خصم إعادة تخزين. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "Refunds", "ar": "استرداد المبلغ" },
+        "body": {
+          "en": "Placeholder: approved refunds are issued by the same method used for payment, after the returned item is inspected. Final wording is pending legal review.",
+          "ar": "نص مؤقت: يتم رد المبالغ المعتمدة بنفس طريقة الدفع، بعد فحص الصنف المرتجع. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      }
+    ]
+  },
+  {
+    "slug": "warranty",
+    "title": { "en": "Warranty Terms", "ar": "شروط الضمان" },
+    "description": {
+      "en": "What the warranty covers, what it excludes and how to make a claim.",
+      "ar": "ما يغطيه الضمان وما يستثنيه وكيفية تقديم مطالبة."
+    },
+    "sections": [
+      {
+        "heading": { "en": "What is covered", "ar": "ما يغطيه الضمان" },
+        "body": {
+          "en": "Placeholder: warranty periods follow the manufacturer terms for each item and are printed on the invoice. Coverage applies to manufacturing defects under normal use. Final wording is pending legal review.",
+          "ar": "نص مؤقت: مدة الضمان تتبع شروط المصنع لكل صنف وتُطبع على الفاتورة. التغطية تشمل عيوب التصنيع في الاستخدام الطبيعي. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "What is not covered", "ar": "ما لا يغطيه الضمان" },
+        "body": {
+          "en": "Placeholder: physical damage, water ingress, lightning and voltage damage, unauthorised repair and consumable parts are excluded. Final wording is pending legal review.",
+          "ar": "نص مؤقت: التلف المادي ودخول المياه وأضرار الصواعق وتذبذب الجهد والإصلاح غير المعتمد والقطع المستهلكة غير مشمولة. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      },
+      {
+        "heading": { "en": "Making a claim", "ar": "تقديم مطالبة" },
+        "body": {
+          "en": "Placeholder: send the invoice number, a description of the fault and photos to info@alpha-eg.com or WhatsApp, and we will arrange inspection. Final wording is pending legal review.",
+          "ar": "نص مؤقت: أرسل رقم الفاتورة ووصف العطل وصورًا إلى info@alpha-eg.com أو واتساب وسنرتب المعاينة. الصياغة النهائية بانتظار المراجعة القانونية."
+        }
+      }
+    ]
+  }
+]

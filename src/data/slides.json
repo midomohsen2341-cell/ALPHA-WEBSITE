@@ -1,0 +1,41 @@
+[
+  {
+    "key": "surveillance",
+    "category": "surveillance",
+    "eyebrow": { "en": "Surveillance", "ar": "أنظمة المراقبة" },
+    "title": { "en": "See the whole site,", "ar": "شوف المكان كله،" },
+    "accent": { "en": "even after dark", "ar": "حتى بعد ما تغيب الشمس" },
+    "description": {
+      "en": "Cameras, recorders and storage sized to the property — with mobile viewing set up before we leave.",
+      "ar": "كاميرات ومسجلات وتخزين على مقاس المكان — مع تشغيل المتابعة من الموبايل قبل ما نسيب الموقع."
+    },
+    "primary": { "label": { "en": "Browse surveillance", "ar": "تصفح المراقبة" }, "href": "/categories/surveillance" },
+    "secondary": { "label": { "en": "Talk to a specialist", "ar": "تحدث مع مختص" }, "href": "/contact" }
+  },
+  {
+    "key": "networks",
+    "category": "networks",
+    "eyebrow": { "en": "Networks", "ar": "الشبكات" },
+    "title": { "en": "One network for cameras, calls", "ar": "شبكة واحدة للكاميرات والمكالمات" },
+    "accent": { "en": "and the till", "ar": "والكاشير" },
+    "description": {
+      "en": "Switches, access points and structured cabling planned so the system still works when every device is busy.",
+      "ar": "سويتشات ونقاط وصول وتمديدات منظمة مخططة عشان النظام يفضل شغال وقت ما كل الأجهزة مشغولة."
+    },
+    "primary": { "label": { "en": "Browse networks", "ar": "تصفح الشبكات" }, "href": "/categories/networks" },
+    "secondary": { "label": { "en": "Watch the offers", "ar": "شوف العروض" }, "href": "/offers" }
+  },
+  {
+    "key": "power",
+    "category": "ups",
+    "eyebrow": { "en": "Backup power", "ar": "الطاقة الاحتياطية" },
+    "title": { "en": "When the power drops,", "ar": "لما الكهرباء تقطع،" },
+    "accent": { "en": "the work does not", "ar": "الشغل ما يقفش" },
+    "description": {
+      "en": "UPS units and batteries calculated from your real load, so a short outage does not end the shift.",
+      "ar": "وحدات UPS وبطاريات محسوبة على الحمل الحقيقي، عشان انقطاع قصير ما يوقفش الشغل."
+    },
+    "primary": { "label": { "en": "Browse UPS units", "ar": "تصفح وحدات UPS" }, "href": "/categories/ups" },
+    "secondary": { "label": { "en": "Request a quote", "ar": "اطلب عرض سعر" }, "href": "/contact" }
+  }
+]
