@@ -1,0 +1,94 @@
+import { NextResponse } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { isSupabaseConfigured } from '@/lib/supabase/config'
+import { verifyPaymobHmac } from '@/lib/payments/paymob'
+import { sendOrderStatusEmail } from '@/lib/commerce/email'
+
+export async function POST(req: Request) {
+  if (!isSupabaseConfigured()) return NextResponse.json({ ok: false }, { status: 503 })
+  try {
+    const body = await req.json().catch(() => ({}))
+    const obj = body?.obj || body?.transaction || body
+    const hmac = req.headers.get('hmac') || body?.hmac || (new URL(req.url).searchParams.get('hmac') ?? '')
+    if (!obj || typeof obj !== 'object') return NextResponse.json({ ok: false, error: 'bad_payload' }, { status: 400 })
+
+    // Verify signature (Paymob HMAC)
+    if (!verifyPaymobHmac(obj as Record<string, unknown>, String(hmac))) {
+      return NextResponse.json({ ok: false, error: 'invalid_hmac' }, { status: 401 })
+    }
+
+    const txId = String(obj.id ?? '')
+    const success = obj.success === true || obj.success === 'true'
+    const merchantOrderId = obj?.order?.merchant_order_id || obj?.merchant_order_id || ''
+    const paymobOrderId = String(obj?.order?.id ?? '')
+    const eventKey = `transaction:${txId}:${success ? 'success' : 'failed'}`
+
+    const admin = createAdminClient()
+
+    // Idempotency: unique provider+event_key
+    const { error: evErr } = await admin.from('payment_events').insert({
+      provider: 'paymob',
+      event_key: eventKey,
+      payload: body,
+      order_id: null,
+    })
+    if (evErr) {
+      // duplicate => already processed
+      if ((evErr as any).code === '23505' || String(evErr.message).includes('duplicate')) {
+        return NextResponse.json({ ok: true, duplicate: true })
+      }
+      return NextResponse.json({ ok: false, error: 'event_store' }, { status: 500 })
+    }
+
+    // Resolve order
+    let order: any = null
+    if (merchantOrderId) {
+      const { data } = await admin.from('orders').select('*').eq('order_number', merchantOrderId).maybeSingle()
+      order = data
+    }
+    if (!order && paymobOrderId) {
+      const { data } = await admin.from('orders').select('*').eq('paymob_order_id', paymobOrderId).maybeSingle()
+      order = data
+    }
+    if (!order) {
+      await admin.from('payment_events').update({ order_id: null }).eq('provider', 'paymob').eq('event_key', eventKey)
+      return NextResponse.json({ ok: true, ignored: true })
+    }
+
+    await admin.from('payment_events').update({ order_id: order.id }).eq('provider', 'paymob').eq('event_key', eventKey)
+
+    if (success) {
+      // Idempotent stock commit (no double deduction)
+      const { data: commit } = await admin.rpc('commit_order_stock', { p_order_id: order.id })
+      if ((commit as any)?.ok === false && !String((commit as any)?.error || '').includes('idempotent')) {
+        // If stock can't commit, keep order in pending/failed-payment review state
+        await admin.from('orders').update({ payment_status: 'paid', paymob_transaction_id: txId, notes: 'stock_commit_failed' }).eq('id', order.id)
+      } else {
+        await admin.from('orders').update({
+          status: order.status === 'pending' ? 'confirmed' : order.status,
+          payment_status: 'paid',
+          paymob_transaction_id: txId,
+        }).eq('id', order.id)
+        await admin.from('order_status_history').insert({
+          order_id: order.id,
+          from_status: order.status,
+          to_status: order.status === 'pending' ? 'confirmed' : order.status,
+          note: `Paymob payment confirmed (tx ${txId})`,
+          actor: 'webhook',
+        })
+      }
+      sendOrderStatusEmail({ to: order.customer_email, orderNumber: order.order_number, status: 'confirmed/paid', locale: order.locale === 'ar' ? 'ar' : 'en' }).catch(() => {})
+    } else {
+      await admin.from('orders').update({ payment_status: 'failed', paymob_transaction_id: txId }).eq('id', order.id).eq('payment_status', 'pending')
+    }
+
+    return NextResponse.json({ ok: true })
+  } catch (e: any) {
+    return NextResponse.json({ ok: false, error: e?.message || 'error' }, { status: 500 })
+  }
+}
+
+// Paymob may also ping GET in some setups
+export async function GET() {
+  return NextResponse.json({ ok: true })
+}

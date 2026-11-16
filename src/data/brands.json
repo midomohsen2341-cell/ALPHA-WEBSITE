@@ -1,0 +1,12 @@
+[
+  { "name": "Ezviz", "slug": "ezviz", "logoPath": "/brands/ezviz.png" },
+  { "name": "Hikvision", "slug": "hikvision", "logoPath": "/brands/hikvision.jpg" },
+  { "name": "ZKTeco", "slug": "zkteco", "logoPath": "/brands/zkteco.jpg" },
+  { "name": "Commax", "slug": "commax", "logoPath": "/brands/commax.jpg" },
+  { "name": "Cyber", "slug": "cyber", "logoPath": null },
+  { "name": "Syble", "slug": "syble", "logoPath": null },
+  { "name": "Datalogic", "slug": "datalogic", "logoPath": "/brands/datalogic.png" },
+  { "name": "Xprinter", "slug": "xprinter", "logoPath": "/brands/xprinter.png" },
+  { "name": "Rongta", "slug": "rongta", "logoPath": "/brands/rongta.png" },
+  { "name": "TP-Link", "slug": "tp-link", "logoPath": "/brands/tp-link.jpg" }
+]

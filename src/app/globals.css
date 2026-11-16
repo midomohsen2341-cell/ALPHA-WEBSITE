@@ -1,0 +1,478 @@
+@import 'tailwindcss';
+
+/*
+  Design tokens.
+
+  Two layers:
+  1. raw values in :root / [data-theme='dark'] (plain CSS custom properties)
+  2. @theme inline maps Tailwind colour names onto those properties
+
+  Because the mapping is `inline`, `bg-surface` compiles to
+  `background-color: var(--surface)` and a component can re-declare the
+  variables for a subtree (the printable invoice does exactly that with
+  `.theme-light`).
+
+  Dark mode is selected by the resolved theme on <html data-theme="...">,
+  written before first paint by the inline script in the locale layout, so the
+  `dark:` variant follows the user's choice rather than only the OS.
+*/
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+  color-scheme: light;
+
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --ink: #0a0a0a;
+  --ink-soft: #4b4b58;
+  /* Small uppercase labels and captions. ink-soft at 70% only reached ~4.0:1 on
+     white; this solid value is 5.61:1 on #FFF and 5.15:1 on #F5F5F7. */
+  --ink-muted: #66667a;
+  --line: #e6e4ef;
+  /* Structural borders that must read as a real edge (inputs, dividers on
+     raised surfaces). 1.51:1 against #FFF: decorative only, never text. */
+  --line-strong: #d3d0e0;
+  /* Quieter than ink-muted, for metadata that still has to pass AA.
+     5.20:1 on #FFF and 4.99:1 on #F5F5F7. */
+  --ink-subtle: #6b6b80;
+  /* Raised surface used by cards that sit on --surface-2. */
+  --surface-raised: #ffffff;
+
+  /* Status colours: text pairs only, never a decorative accent.
+     success 6.74:1 / warning 6.39:1 / danger 6.57:1 on #FFF. */
+  --success: #10693f;
+  --success-soft: #e8f5ee;
+  --warning: #8a5200;
+  --warning-soft: #fdf3e3;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  /* Destructive FILL behind white text. Same value in both themes: the dark
+     theme lifts --danger for text, and white on that lifted pink is only
+     ~1.7:1, so a fill needs its own token (white on #B42318 is 6.57:1). */
+  --danger-fill: #b42318;
+  --danger-fill-hover: #951c13;
+
+  /* Keyboard focus ring, sampled from the brand so it reads as one system. */
+  --focus-ring: #1a00a8;
+
+  /* Elevation. Shadows are for overlays and card hover, never for every card. */
+  --elevation-xs: 0 1px 2px rgb(10 10 11 / 0.05);
+  --elevation-sm: 0 1px 2px rgb(10 10 11 / 0.05), 0 2px 8px -4px rgb(10 10 11 / 0.12);
+  --elevation-md: 0 2px 4px rgb(10 10 11 / 0.04), 0 12px 28px -18px rgb(10 10 11 / 0.28);
+  --elevation-lg: 0 24px 48px -32px rgb(10 10 11 / 0.35);
+
+  /* Motion: transform/opacity only, 150-250 ms. */
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --brand: #1a00a8;
+  --brand-dark: #12007a;
+  --brand-tint: #eeeaff;
+  /* Fills behind white text. Kept separate from --brand so dark mode can lift
+     the indigo for text/icons without making white button labels unreadable. */
+  --brand-fill: #1a00a8;
+  --brand-fill-hover: #12007a;
+
+  --inverse: #0a0a0a;
+  --grid-rgb: 26 0 168;
+  --grid-alpha: 0.06;
+
+  /* Text on the inverse (near-black) surfaces: footer, brand panels.
+     Ratios on #0A0A0A: muted 8.18:1, soft 12.83:1, plain 19.80:1 — all AA/AAA,
+     because white at 40% opacity only reached ~3.4:1 and failed axe. */
+  --on-inverse: #ffffff;
+  --on-inverse-soft: #cfcfdc;
+  --on-inverse-muted: #a5a5b8;
+
+  /* WhatsApp control. #1FA855 with white text is 3.09:1 and fails AA at the
+     label size, so the fill is the darker green below (6.53:1 with white). */
+  --whatsapp: #0b6b4a;
+  --whatsapp-hover: #0a5c3f;
+
+  /* Stacking scale. One place to reason about layers:
+     header 40 < popover 50 < drawer 100 < toast 105 < fab 110 < lightbox 130.
+     The floating WhatsApp button must stay above the cart drawer and toasts,
+     while the fullscreen product lightbox still wins over everything. */
+  --z-header: 40;
+  --z-popover: 50;
+  --z-drawer: 100;
+  --z-toast: 105;
+  --z-fab: 110;
+  --z-lightbox: 130;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --surface: #0b0b12;
+  --surface-2: #15151f;
+  --ink: #f4f4f8;
+  --ink-soft: #a7a7bd;
+  /* 7.12:1 on #0B0B12 and 6.58:1 on #15151F. */
+  --ink-muted: #9a9ab0;
+  --line: #262633;
+
+  /* #8C7BFF is 5.97:1 on #0B0B12 (AA text needs 4.5:1); the brand indigo only
+     reaches 1.50:1 there. See scripts/build-logo-assets.mjs for the hue maths. */
+  --brand: #8c7bff;
+  --brand-dark: #a294ff;
+  --brand-tint: #1b1733;
+  --brand-fill: #4b3ad6;
+  --brand-fill-hover: #3b2bc0;
+
+  --inverse: #07070c;
+  --grid-rgb: 140 123 255;
+  --grid-alpha: 0.14;
+
+  /* A true dark: surfaces stay tinted, borders carry the shape, shadows barely
+     register, so nothing looks like inverted light. */
+  --line-strong: #33334a;
+  --ink-subtle: #8e8ea6; /* 6.14:1 on #0B0B12 */
+  --surface-raised: #171722;
+
+  --success: #5fd39a; /* 10.53:1 */
+  --success-soft: #0f2a1e;
+  --warning: #f5c04a; /* 11.69:1 */
+  --warning-soft: #2a2113;
+  --danger: #f6a6a0; /* 10.16:1 */
+  --danger-soft: #2a1615;
+  --danger-fill: #b42318; /* white label stays 6.57:1 on a dark page */
+  --danger-fill-hover: #951c13;
+
+  --focus-ring: #8c7bff;
+
+  --elevation-xs: 0 1px 2px rgb(0 0 0 / 0.5);
+  --elevation-sm: 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 10px -6px rgb(0 0 0 / 0.7);
+  --elevation-md: 0 2px 6px rgb(0 0 0 / 0.55), 0 16px 32px -22px rgb(0 0 0 / 0.85);
+  --elevation-lg: 0 28px 56px -34px rgb(0 0 0 / 0.9);
+}
+
+/* Force-light subtree: the printable invoice never follows the site theme. */
+.theme-light {
+  color-scheme: light;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --ink: #0a0a0a;
+  --ink-soft: #4b4b58;
+  --ink-muted: #66667a;
+  --line: #e6e4ef;
+  --line-strong: #d3d0e0;
+  --ink-subtle: #6b6b80;
+  --surface-raised: #ffffff;
+  --success: #10693f;
+  --success-soft: #e8f5ee;
+  --warning: #8a5200;
+  --warning-soft: #fdf3e3;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --danger-fill: #b42318;
+  --danger-fill-hover: #951c13;
+  --focus-ring: #1a00a8;
+  --elevation-xs: 0 1px 2px rgb(10 10 11 / 0.05);
+  --elevation-sm: 0 1px 2px rgb(10 10 11 / 0.05), 0 2px 8px -4px rgb(10 10 11 / 0.12);
+  --elevation-md: 0 2px 4px rgb(10 10 11 / 0.04), 0 12px 28px -18px rgb(10 10 11 / 0.28);
+  --elevation-lg: 0 24px 48px -32px rgb(10 10 11 / 0.35);
+  --brand: #1a00a8;
+  --brand-dark: #12007a;
+  --brand-tint: #eeeaff;
+  --brand-fill: #1a00a8;
+  --brand-fill-hover: #12007a;
+  --inverse: #0a0a0a;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-arabic: var(--font-cairo), var(--font-inter), ui-sans-serif, sans-serif;
+
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-muted: var(--surface-2);
+
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-surface-raised: var(--surface-raised);
+
+  --color-focus-ring: var(--focus-ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-fill: var(--danger-fill);
+  --color-danger-fill-hover: var(--danger-fill-hover);
+
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-fill: var(--brand-fill);
+  /* Brand colour for text sitting on a literal white surface (buttons inside
+     brand panels): must not be lifted, or it loses contrast on white. */
+  --color-brand-solid: #1a00a8;
+
+  --color-inverse: var(--inverse);
+
+  --color-on-inverse: var(--on-inverse);
+  --color-on-inverse-soft: var(--on-inverse-soft);
+  --color-on-inverse-muted: var(--on-inverse-muted);
+
+  --color-whatsapp: var(--whatsapp);
+  --color-whatsapp-hover: var(--whatsapp-hover);
+
+  /* Radius scale: controls 8, cards/tiles 12, panels 20. */
+  --radius-control: 0.5rem;
+  --radius-tile: 0.75rem;
+  --radius-card: 0.75rem;
+  --radius-panel: 1.25rem;
+
+  /* Theme-aware elevations (values live in :root / [data-theme='dark']). */
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+  --shadow-soft: var(--elevation-lg);
+  --shadow-card: var(--elevation-xs);
+
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-float-slow: float 13s ease-in-out infinite;
+  --animate-marquee: marquee 42s linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(-50%, 0, 0);
+    }
+  }
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    background-color: var(--surface);
+  }
+
+  body {
+    background-color: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Cairo reads better without the Latin negative tracking. */
+  html[lang='ar'] body {
+    font-family: var(--font-arabic);
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background: var(--brand-fill);
+    color: #ffffff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+
+  /* Prices and quantities line up in columns. */
+  .tabular,
+  [data-price] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+
+    /* The marquee should sit still, not snap to its end frame: drop the
+       animation, let the row wrap, and hide the duplicated half so every logo
+       appears exactly once. */
+    .marquee-track {
+      animation: none !important;
+      transform: none !important;
+      flex-wrap: wrap;
+      width: auto;
+      justify-content: center;
+      padding-inline: 1rem;
+    }
+
+    [data-marquee-clone] {
+      display: none !important;
+    }
+  }
+
+  /* Brand strip: the fade at both edges, and a pause while the visitor hovers a
+     logo or tabs through it with the keyboard. */
+  .marquee-window {
+    overflow: hidden;
+    mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .marquee-window {
+      overflow: visible;
+      mask-image: none;
+      -webkit-mask-image: none;
+    }
+  }
+
+
+  /* Header height transition is opt-in: it animates unless the user asked for
+     reduced motion (handled by the global rule above). */
+  [data-header-bar] {
+    transition:
+      height 200ms ease,
+      background-color 200ms ease,
+      border-color 200ms ease;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-header-bar] {
+      transition: none !important;
+    }
+  }
+}
+
+/* Vertical rhythm between page sections: 40-56 on mobile, 64-96 on desktop. */
+@utility section-y {
+  padding-block: clamp(2.5rem, 5vw, 6rem);
+}
+
+/* Comfortable reading width for prose blocks (about 65-75 characters). */
+@utility measure {
+  max-width: 68ch;
+}
+
+/* Faint indigo grid used behind the hero and the page headers. */
+@utility brand-grid {
+  background-image:
+    linear-gradient(to right, rgb(var(--grid-rgb) / var(--grid-alpha)) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--grid-rgb) / var(--grid-alpha)) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 25%, #000 25%, transparent 100%);
+}
+
+/* ---------------------------------------------------------------------------
+   Floating WhatsApp button (C7)
+
+   A slow attention ring, not a scale bounce: the element never moves, so it
+   cannot shift layout or intercept a different hit target mid-animation. The
+   animation is removed outright (not just shortened) for reduced motion.
+--------------------------------------------------------------------------- */
+@keyframes whatsapp-pulse {
+  0% {
+    box-shadow:
+      0 0 0 0 rgb(11 107 74 / 0.55),
+      0 18px 35px -18px rgb(10 10 10 / 0.6);
+  }
+  70% {
+    box-shadow:
+      0 0 0 14px rgb(11 107 74 / 0),
+      0 18px 35px -18px rgb(10 10 10 / 0.6);
+  }
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(11 107 74 / 0),
+      0 18px 35px -18px rgb(10 10 10 / 0.6);
+  }
+}
+
+.whatsapp-fab-pulse {
+  animation: whatsapp-pulse 2.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whatsapp-fab-pulse {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Legal pages (C6)
+
+   In-page anchors get smooth scrolling only when the visitor has not asked for
+   reduced motion; the global reduced-motion block above already forces
+   `scroll-behavior: auto` in that case.
+--------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.legal-page) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Keep a jumped-to heading clear of the sticky header. */
+.legal-page :is(h2, h3) {
+  scroll-margin-top: 6rem;
+}
+
+@media print {
+  .legal-print-hide {
+    display: none !important;
+  }
+
+  .legal-page {
+    font-size: 11pt;
+    color: #000;
+  }
+
+  .legal-page :is(h2, h3) {
+    break-after: avoid;
+  }
+
+  .legal-page :is(p, li, blockquote) {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .legal-page a {
+    color: inherit !important;
+    text-decoration: underline;
+  }
+
+  /* Show where a link pointed when printing. */
+  .legal-page a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 9pt;
+    word-break: break-all;
+  }
+}
+
+/* Brand strip pause.
+   `animate-marquee` expands to the `animation` shorthand inside the utilities
+   layer, which resets `animation-play-state`; a rule in `@layer base` therefore
+   loses no matter how specific it is. This block is a top-level `utilities`
+   layer, so it wins. */
+@layer utilities {
+  .marquee-track:hover,
+  .marquee-track:focus-within {
+    animation-play-state: paused;
+  }
+}

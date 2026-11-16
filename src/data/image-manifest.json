@@ -1,0 +1,538 @@
+{
+  "brands": [
+    {
+      "slug": "commax",
+      "imageExists": true,
+      "imagePath": "/public/brands/commax.jpg"
+    },
+    {
+      "slug": "cyber",
+      "imageExists": false,
+      "imagePath": "/public/brands/cyber.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "datalogic",
+      "imageExists": true,
+      "imagePath": "/public/brands/datalogic.png"
+    },
+    {
+      "slug": "ezviz",
+      "imageExists": true,
+      "imagePath": "/public/brands/ezviz.png"
+    },
+    {
+      "slug": "hikvision",
+      "imageExists": true,
+      "imagePath": "/public/brands/hikvision.jpg"
+    },
+    {
+      "slug": "rongta",
+      "imageExists": true,
+      "imagePath": "/public/brands/rongta.png"
+    },
+    {
+      "slug": "syble",
+      "imageExists": false,
+      "imagePath": "/public/brands/syble.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "tp-link",
+      "imageExists": true,
+      "imagePath": "/public/brands/tp-link.jpg"
+    },
+    {
+      "slug": "xprinter",
+      "imageExists": true,
+      "imagePath": "/public/brands/xprinter.png"
+    },
+    {
+      "slug": "zkteco",
+      "imageExists": true,
+      "imagePath": "/public/brands/zkteco.jpg"
+    }
+  ],
+  "categories": [
+    {
+      "slug": "surveillance",
+      "imageExists": false,
+      "imagePath": "/public/categories/surveillance.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "networks",
+      "imageExists": false,
+      "imagePath": "/public/categories/networks.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "intercoms",
+      "imageExists": false,
+      "imagePath": "/public/categories/intercoms.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "pos",
+      "imageExists": false,
+      "imagePath": "/public/categories/pos.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "attendance",
+      "imageExists": false,
+      "imagePath": "/public/categories/attendance.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "access-control",
+      "imageExists": false,
+      "imagePath": "/public/categories/access-control.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "sound",
+      "imageExists": false,
+      "imagePath": "/public/categories/sound.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "communication",
+      "imageExists": false,
+      "imagePath": "/public/categories/communication.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "ups",
+      "imageExists": false,
+      "imagePath": "/public/categories/ups.(png|jpg|webp|svg)"
+    },
+    {
+      "slug": "accessories",
+      "imageExists": false,
+      "imagePath": "/public/categories/accessories.(png|jpg|webp|svg)"
+    }
+  ],
+  "hero": [
+    {
+      "label": "slide-1",
+      "imageExists": false,
+      "imagePath": "/public/hero/slide-1.jpg"
+    },
+    {
+      "label": "slide-2",
+      "imageExists": false,
+      "imagePath": "/public/hero/slide-2.jpg"
+    },
+    {
+      "label": "slide-3",
+      "imageExists": false,
+      "imagePath": "/public/hero/slide-3.jpg"
+    }
+  ],
+  "products": [
+    {
+      "slug": "wifi-dome-camera-4mp",
+      "name": {
+        "en": "wifi-dome-camera-4mp",
+        "ar": "wifi-dome-camera-4mp"
+      },
+      "images": [
+        {
+          "path": "/public/products/wifi-dome-camera-4mp/1.jpg",
+          "exists": false
+        },
+        {
+          "path": "/public/products/wifi-dome-camera-4mp/2.jpg",
+          "exists": false
+        },
+        {
+          "path": "/public/products/wifi-dome-camera-4mp/3.jpg",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "slug": "ip-bullet-camera-8mp",
+      "name": {
+        "en": "ip-bullet-camera-8mp",
+        "ar": "ip-bullet-camera-8mp"
+      },
+      "images": [
+        {
+          "path": "/public/products/ip-bullet-camera-8mp/1.webp",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "nvr-8-channel-2tb",
+      "name": {
+        "en": "nvr-8-channel-2tb",
+        "ar": "nvr-8-channel-2tb"
+      },
+      "images": [
+        {
+          "path": "/public/products/nvr-8-channel-2tb/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "gigabit-switch-24-port",
+      "name": {
+        "en": "gigabit-switch-24-port",
+        "ar": "gigabit-switch-24-port"
+      },
+      "images": [
+        {
+          "path": "/public/products/gigabit-switch-24-port/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "ceiling-access-point",
+      "name": {
+        "en": "ceiling-access-point",
+        "ar": "ceiling-access-point"
+      },
+      "images": [
+        {
+          "path": "/public/products/ceiling-access-point/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "video-intercom-7-inch",
+      "name": {
+        "en": "video-intercom-7-inch",
+        "ar": "video-intercom-7-inch"
+      },
+      "images": [
+        {
+          "path": "/public/products/video-intercom-7-inch/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "touch-pos-terminal-15",
+      "name": {
+        "en": "touch-pos-terminal-15",
+        "ar": "touch-pos-terminal-15"
+      },
+      "images": [
+        {
+          "path": "/public/products/touch-pos-terminal-15/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/touch-pos-terminal-15/2.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/touch-pos-terminal-15/3.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "face-attendance-terminal",
+      "name": {
+        "en": "face-attendance-terminal",
+        "ar": "face-attendance-terminal"
+      },
+      "images": [
+        {
+          "path": "/public/products/face-attendance-terminal/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/face-attendance-terminal/2.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/face-attendance-terminal/3.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "rfid-door-access-kit",
+      "name": {
+        "en": "rfid-door-access-kit",
+        "ar": "rfid-door-access-kit"
+      },
+      "images": [
+        {
+          "path": "/public/products/rfid-door-access-kit/1.jpg",
+          "exists": false
+        },
+        {
+          "path": "/public/products/rfid-door-access-kit/2.jpg",
+          "exists": false
+        },
+        {
+          "path": "/public/products/rfid-door-access-kit/3.jpg",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "slug": "paging-amplifier-60w",
+      "name": {
+        "en": "paging-amplifier-60w",
+        "ar": "paging-amplifier-60w"
+      },
+      "images": [
+        {
+          "path": "/public/products/paging-amplifier-60w/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/paging-amplifier-60w/2.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "ups-1500va",
+      "name": {
+        "en": "ups-1500va",
+        "ar": "ups-1500va"
+      },
+      "images": [
+        {
+          "path": "/public/products/ups-1500va/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "cat6-cable-box-305m",
+      "name": {
+        "en": "cat6-cable-box-305m",
+        "ar": "cat6-cable-box-305m"
+      },
+      "images": [
+        {
+          "path": "/public/products/cat6-cable-box-305m/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "ups-6kva-online",
+      "name": {
+        "en": "ups-6kva-online",
+        "ar": "ups-6kva-online"
+      },
+      "images": [
+        {
+          "path": "/public/products/ups-6kva-online/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "wireless-router-wifi6",
+      "name": {
+        "en": "wireless-router-wifi6",
+        "ar": "wireless-router-wifi6"
+      },
+      "images": [
+        {
+          "path": "/public/products/wireless-router-wifi6/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "two-way-radio-8ch",
+      "name": {
+        "en": "two-way-radio-8ch",
+        "ar": "two-way-radio-8ch"
+      },
+      "images": [
+        {
+          "path": "/public/products/two-way-radio-8ch/1.jpg",
+          "exists": false
+        },
+        {
+          "path": "/public/products/two-way-radio-8ch/2.jpg",
+          "exists": false
+        },
+        {
+          "path": "/public/products/two-way-radio-8ch/3.jpg",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "slug": "pbx-extension-module",
+      "name": {
+        "en": "pbx-extension-module",
+        "ar": "pbx-extension-module"
+      },
+      "images": [
+        {
+          "path": "/public/products/pbx-extension-module/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/pbx-extension-module/2.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "ceiling-speaker-pair",
+      "name": {
+        "en": "ceiling-speaker-pair",
+        "ar": "ceiling-speaker-pair"
+      },
+      "images": [
+        {
+          "path": "/public/products/ceiling-speaker-pair/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/ceiling-speaker-pair/2.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/ceiling-speaker-pair/3.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "access-control-reader",
+      "name": {
+        "en": "access-control-reader",
+        "ar": "access-control-reader"
+      },
+      "images": [
+        {
+          "path": "/public/products/access-control-reader/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/access-control-reader/2.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "electric-lock-magnetic",
+      "name": {
+        "en": "electric-lock-magnetic",
+        "ar": "electric-lock-magnetic"
+      },
+      "images": [
+        {
+          "path": "/public/products/electric-lock-magnetic/1.jpg",
+          "exists": false
+        },
+        {
+          "path": "/public/products/electric-lock-magnetic/2.jpg",
+          "exists": false
+        },
+        {
+          "path": "/public/products/electric-lock-magnetic/3.jpg",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "slug": "time-card-pack-50",
+      "name": {
+        "en": "time-card-pack-50",
+        "ar": "time-card-pack-50"
+      },
+      "images": [
+        {
+          "path": "/public/products/time-card-pack-50/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "power-supply-24v-5a",
+      "name": {
+        "en": "power-supply-24v-5a",
+        "ar": "power-supply-24v-5a"
+      },
+      "images": [
+        {
+          "path": "/public/products/power-supply-24v-5a/1.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "thermal-receipt-printer-80mm",
+      "name": {
+        "en": "thermal-receipt-printer-80mm",
+        "ar": "thermal-receipt-printer-80mm"
+      },
+      "images": [
+        {
+          "path": "/public/products/thermal-receipt-printer-80mm/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/thermal-receipt-printer-80mm/2.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/thermal-receipt-printer-80mm/3.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "handheld-barcode-scanner-2d",
+      "name": {
+        "en": "handheld-barcode-scanner-2d",
+        "ar": "handheld-barcode-scanner-2d"
+      },
+      "images": [
+        {
+          "path": "/public/products/handheld-barcode-scanner-2d/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/handheld-barcode-scanner-2d/2.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/handheld-barcode-scanner-2d/3.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "cash-drawer-heavy-duty",
+      "name": {
+        "en": "cash-drawer-heavy-duty",
+        "ar": "cash-drawer-heavy-duty"
+      },
+      "images": [
+        {
+          "path": "/public/products/cash-drawer-heavy-duty/1.jpg",
+          "exists": true
+        },
+        {
+          "path": "/public/products/cash-drawer-heavy-duty/2.jpg",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "slug": "fingerprint-attendance-terminal",
+      "name": {
+        "en": "fingerprint-attendance-terminal",
+        "ar": "fingerprint-attendance-terminal"
+      },
+      "images": [
+        {
+          "path": "/public/products/fingerprint-attendance-terminal/1.jpg",
+          "exists": true
+        }
+      ]
+    }
+  ]
+}

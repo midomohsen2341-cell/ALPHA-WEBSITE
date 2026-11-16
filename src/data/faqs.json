@@ -1,0 +1,62 @@
+[
+  {
+    "question": {
+      "en": "Do you install what you sell?",
+      "ar": "هل بتركبوا اللي بتبيعوه؟"
+    },
+    "answer": {
+      "en": "Yes. Installation is quoted with the equipment, and the same team that advises you does the handover. For projects outside Cairo, we confirm the site visit before accepting the order.",
+      "ar": "أيوه. التركيب بيتسعّر مع المعدات، ونفس الفريق اللي بيستشيرك هو اللي بيسلّم الشغل. للمشاريع خارج القاهرة بنأكد زيارة الموقع قبل قبول الطلب."
+    }
+  },
+  {
+    "question": {
+      "en": "How long does a quotation take?",
+      "ar": "عرض السعر بياخد قد إيه؟"
+    },
+    "answer": {
+      "en": "For a clear list of items we usually reply the same working day. If the site needs a visit first, we agree a time and send the offer afterwards.",
+      "ar": "لو قائمة المعدات واضحة بنرد عادةً في نفس يوم العمل. لو الموقع محتاج زيارة الأول، بنتفق على ميعاد وبنبعت العرض بعدها."
+    }
+  },
+  {
+    "question": {
+      "en": "What does the warranty cover?",
+      "ar": "الضمان بيغطي إيه؟"
+    },
+    "answer": {
+      "en": "Coverage follows the manufacturer terms for each item, and we handle the claim on your behalf. Consumables, physical damage and faults caused by unstable power are outside the standard warranty.",
+      "ar": "التغطية بتتبع شروط المصنع لكل صنف، وإحنا بنتابع المطالبة بدلًا عنك. المستهلكات والتلف المادي والأعطال الناتجة عن تذبذب الكهرباء خارج الضمان القياسي."
+    }
+  },
+  {
+    "question": {
+      "en": "Can I order a single item?",
+      "ar": "أقدر أطلب صنف واحد؟"
+    },
+    "answer": {
+      "en": "Yes. Single-item orders are welcome, though delivery charges apply below a minimum order value that we confirm in the quotation.",
+      "ar": "أيوه. بنقبل طلبات الصنف الواحد، مع تطبيق مصاريف توصيل لو الطلب أقل من حد أدنى بنأكده في عرض السعر."
+    }
+  },
+  {
+    "question": {
+      "en": "Do you support systems installed by someone else?",
+      "ar": "بتدعموا أنظمة مركبة من حد تاني؟"
+    },
+    "answer": {
+      "en": "We can take over maintenance after inspecting the existing installation. If the cabling or configuration is unsafe, we will say so before quoting the work.",
+      "ar": "بنقدر نستلم الصيانة بعد معاينة التركيب الموجود. لو التمديدات أو الإعدادات غير آمنة، بنقولك قبل ما نسعّر الشغل."
+    }
+  },
+  {
+    "question": {
+      "en": "What payment methods do you accept?",
+      "ar": "بتقبلوا إيه في الدفع؟"
+    },
+    "answer": {
+      "en": "Bank transfer and cash on delivery for equipment orders, with the exact terms written on the quotation. Online card payment is not enabled on this site yet.",
+      "ar": "تحويل بنكي ودفع عند الاستلام لطلبات المعدات، والشروط بالتفصيل مكتوبة في عرض السعر. الدفع بالكارت أونلاين غير مفعّل على الموقع حاليًا."
+    }
+  }
+]

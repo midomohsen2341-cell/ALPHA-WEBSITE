@@ -1,0 +1,32 @@
+node_modules
+.next
+out
+dist
+.wrangler
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.local
+.env.*.local
+.env.*
+!.env.example
+
+# Owner-supplied source photography stays out of version control (see README);
+# it is large and partly licensed material.
+assets-source/products-raw/
+
+# Generated audit output (86 MB of screenshots and JSON reports) is reproducible;
+# the SQL proposals next to it are tracked.
+assets-source/generated/*
+!assets-source/generated/*.sql
+
+.DS_Store
+*.log
+*.tsbuildinfo
+
+# Agent tooling metadata, raw asset archives and scratch files are not project source.
+.freebuff/
+*.rar
+*.zip
+/New Text Document.txt

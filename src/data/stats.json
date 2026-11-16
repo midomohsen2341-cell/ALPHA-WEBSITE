@@ -1,0 +1,26 @@
+[
+  {
+    "key": "installations",
+    "value": 850,
+    "suffix": "+",
+    "label": { "en": "Systems installed", "ar": "نظام تم تركيبه" }
+  },
+  {
+    "key": "brands",
+    "value": 30,
+    "suffix": "+",
+    "label": { "en": "Brands supplied", "ar": "علامة تجارية" }
+  },
+  {
+    "key": "cities",
+    "value": 18,
+    "suffix": "",
+    "label": { "en": "Cities covered", "ar": "مدينة نخدمها" }
+  },
+  {
+    "key": "response",
+    "value": 24,
+    "suffix": "h",
+    "label": { "en": "Support response target", "ar": "هدف الرد على الدعم" }
+  }
+]

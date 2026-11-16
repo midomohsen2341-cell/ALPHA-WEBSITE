@@ -1,0 +1,1251 @@
+{
+  "meta": {
+    "title": "Alpha Solutions | Security & Technology Equipment in Egypt",
+    "description": "Networks, surveillance, access control, POS, sound and backup power for homes and businesses across Egypt — supplied, installed and supported by Alpha Solutions."
+  },
+  "nav": {
+    "home": "Home",
+    "products": "Products",
+    "offers": "Offers",
+    "blog": "Blog",
+    "downloads": "Downloads",
+    "about": "About us",
+    "support": "Support",
+    "contact": "Contact",
+    "why": "Why us",
+    "categories": "Categories",
+    "main": "Main navigation",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "skip": "Skip to content"
+  },
+  "actions": {
+    "browse": "Browse categories",
+    "talk": "Talk to a specialist",
+    "whatsapp": "WhatsApp us",
+    "call": "Call now",
+    "quote": "Request a quote",
+    "viewCategory": "View category",
+    "allCategories": "All categories",
+    "viewAll": "View all categories",
+    "backHome": "Back to home",
+    "readArticle": "Read article",
+    "seeAll": "See all",
+    "learnMore": "Learn more",
+    "addToCart": "Add to cart",
+    "viewCart": "View cart",
+    "checkout": "Checkout",
+    "placeOrder": "Place order",
+    "continueShopping": "Continue shopping",
+    "apply": "Apply",
+    "remove": "Remove",
+    "save": "Save",
+    "cancelRequest": "Request cancellation",
+    "outOfStock": "Out of stock",
+    "askForQuote": "Ask for a quote"
+  },
+  "header": {
+    "search": "Search",
+    "searchTitle": "Search the catalogue",
+    "searchPlaceholder": "Camera, switch, UPS…",
+    "searchHint": "Type a product name, or browse a category below.",
+    "searchEmpty": "Nothing matched. Send the model name on WhatsApp and we will check availability.",
+    "close": "Close",
+    "cart": "Cart",
+    "wishlist": "Wishlist",
+    "account": "Account",
+    "cartTitle": "Your cart",
+    "cartEmpty": "Your cart is empty.",
+    "wishlistTitle": "Saved items",
+    "wishlistEmpty": "Nothing saved yet. Tap the heart on a product to keep it here.",
+    "accountTitle": "Your account",
+    "accountNote": "Sign-in, order history and saved addresses arrive in a later phase. Until then, order through WhatsApp or the contact form.",
+    "results": "{count, plural, =0 {No results} one {# result} other {# results}}",
+    "browse": "Browse categories",
+    "cartCount": "{count, plural, one {Cart, # item} other {Cart, # items}}",
+    "cartTotal": "Subtotal",
+    "viewCart": "View cart",
+    "checkout": "Checkout",
+    "more": "More",
+    "wishlistCount": "{count, plural, one {Wishlist, # saved item} other {Wishlist, # saved items}}"
+  },
+  "hero": {
+    "previous": "Previous slide",
+    "next": "Next slide",
+    "slide": "Slide {current} of {total}",
+    "pause": "Pause slideshow",
+    "play": "Play slideshow",
+    "region": "Product highlights"
+  },
+  "brands": {
+    "eyebrow": "Brands",
+    "title": "Brands we supply",
+    "note": "Equipment we stock carries these names. Ask us if you need a brand that is not listed."
+  },
+  "categories": {
+    "eyebrow": "Shop by category",
+    "title": "Ten categories, one supplier",
+    "description": "Every category holds equipment we install and support ourselves, so advice and service come from the same team.",
+    "empty": "Products for this category are being added. Ask us about availability.",
+    "pageTitle": "Categories",
+    "pageDescription": "Browse every category we supply, from surveillance and networks to POS, access control and backup power.",
+    "count": "{count, plural, =0 {No products listed} one {# product} other {# products}}"
+  },
+  "products": {
+    "eyebrow": "Popular picks",
+    "title": "Ready to install",
+    "description": "A small selection from the catalogue. Prices are indicative and confirmed in the quotation.",
+    "priceNote": "Price",
+    "pageTitle": "Products",
+    "pageDescription": "Browse the full catalogue across ten categories — cameras, networks, intercoms, POS, attendance, access control, sound, communication, UPS and accessories.",
+    "allProducts": "All products",
+    "filterBy": "Filter by",
+    "sortBy": "Sort by",
+    "sortFeatured": "Featured",
+    "sortNew": "Newest first",
+    "sortPriceUp": "Price: low to high",
+    "sortPriceDown": "Price: high to low",
+    "sortNameUp": "Name: A to Z",
+    "sortNameDown": "Name: Z to A",
+    "pageSize": "Per page",
+    "rating": "Rating",
+    "ratingAndUp": "{count}+ stars",
+    "allBrands": "All brands",
+    "allSubcategories": "All subcategories",
+    "clearFilters": "Clear filters",
+    "noProducts": "No products match the current filters. Try removing a filter or ask us on WhatsApp.",
+    "showing": "{from}–{to} of {total}",
+    "prev": "Previous",
+    "next": "Next",
+    "detail": {
+      "specs": "Specifications",
+      "priceLabel": "Price",
+      "inquire": "Request a quote",
+      "share": "Share",
+      "new": "New arrival",
+      "featured": "Featured",
+      "noImages": "Product photo coming soon — ask us on WhatsApp.",
+      "relatedProducts": "You may also need",
+      "priceNoteDetail": "Final price is confirmed in the written quotation.",
+      "allProducts": "All products",
+      "all": "All",
+      "brand": "Brand",
+      "sku": "SKU",
+      "availability": "Availability",
+      "inStock": "In stock",
+      "outOfStock": "Out of stock",
+      "stockCount": "{count} available",
+      "lowStock": "Only {count} left in stock",
+      "quantity": "Quantity",
+      "decreaseQty": "Decrease quantity",
+      "increaseQty": "Increase quantity",
+      "addToCart": "Add to cart",
+      "buyNow": "Buy now",
+      "askProduct": "Ask about this product",
+      "reviews": {
+        "title": "Customer reviews",
+        "stars": "{rating} out of 5",
+        "basedOn": "{count, plural, one {# approved review} other {# approved reviews}}",
+        "empty": "No reviews on this product yet. If you have used it, you can be the first to write one.",
+        "formTitle": "Write a review",
+        "formNote": "Reviews are read before they are published, so yours may take a little while to appear.",
+        "name": "Your name",
+        "namePlaceholder": "How your name should appear",
+        "rating": "Rating",
+        "ratingOption": "{value} out of 5",
+        "ratingValue": "{value} / 5",
+        "comment": "Your review",
+        "commentPlaceholder": "How the product performed, and what you installed it for.",
+        "submit": "Submit review",
+        "submitting": "Sending…",
+        "pendingTitle": "Review received",
+        "pending": "Thank you. Your review is saved as pending and will appear here once it is approved.",
+        "errors": {
+          "invalid": "Check your name, the rating and the review text (at least 10 characters).",
+          "rate": "Too many reviews from this device. Please try again later.",
+          "failed": "The review could not be saved. Please try again.",
+          "unavailable": "Reviews are not open for this product right now."
+        }
+      },
+      "gallery": {
+        "label": "Product images",
+        "previous": "Previous image",
+        "next": "Next image",
+        "zoom": "Zoom in",
+        "close": "Close zoom",
+        "thumbnail": "Show image {index} of {total}",
+        "counter": "Image {current} of {total}",
+        "missing": "Photo coming soon"
+      }
+    },
+    "tabFeatured": "Featured",
+    "tabNew": "New arrivals",
+    "tabsEmpty": "Nothing in this tab yet. Message us on WhatsApp and we will tell you what is available.",
+    "viewAllProducts": "See all products"
+  },
+  "why": {
+    "eyebrow": "Why Alpha Solutions",
+    "title": "We sell the system, not just the box",
+    "description": "Choosing equipment is the easy part. Installation, documentation and support are where most suppliers stop.",
+    "items": [
+      {
+        "title": "Advice before the sale",
+        "description": "We size cameras, switches and UPS units around your site, not around what happens to be in stock."
+      },
+      {
+        "title": "Installation by technicians",
+        "description": "Clean cabling, labelled racks and a handover that explains how everything works."
+      },
+      {
+        "title": "Warranty and spare parts",
+        "description": "Documented warranty coverage and replacement parts kept available for what we sell."
+      },
+      {
+        "title": "Support that answers",
+        "description": "A direct line on WhatsApp and phone for the questions that come after installation."
+      }
+    ]
+  },
+  "about": {
+    "eyebrow": "About Alpha Solutions",
+    "title": "We supply, install and support the systems we recommend",
+    "description": "One team handles the advice, the equipment and the follow-up, so nobody has to pass you between a salesman and a technician.",
+    "pageDescription": "Who Alpha Solutions is, how we choose equipment, and what we promise after the installation.",
+    "storyTitle": "Our story",
+    "story": [
+      "Alpha Solutions started in the Egyptian market with a narrow focus: equipment for security, networking and the front desk. Instead of stocking everything, we kept to the categories we could install and support ourselves — cameras, networks, intercoms, POS, attendance, access control, sound, communication, UPS units and the accessories that finish a job.",
+      "That focus shapes how we work. A camera is only useful if the recorder, the switch and the power behind it are sized together, so we plan the whole chain and hand it over tested. When a product does not fit a site, we say so, even when a sale is on the table."
+    ],
+    "missionTitle": "Mission",
+    "mission": "Give homes and businesses in Egypt equipment that works on day one and keeps working — chosen for the site, installed properly and backed by a team that answers the phone.",
+    "visionTitle": "Vision",
+    "vision": "To be the supplier people recommend to a neighbour: clear advice, honest pricing and systems that are still supported years after the invoice.",
+    "valuesEyebrow": "How we work",
+    "valuesTitle": "Six things we do not compromise on",
+    "values": [
+      {
+        "title": "Quality products",
+        "description": "Equipment from production lines we have installed before, not whatever is cheapest that month."
+      },
+      {
+        "title": "Wide brand range",
+        "description": "We supply brands we can install and support ourselves, so spare parts and service stay available."
+      },
+      {
+        "title": "Technical support",
+        "description": "A technical team that can read a network diagram and explain the fix in plain language."
+      },
+      {
+        "title": "Fast delivery",
+        "description": "Stock items dispatched quickly, with special orders given a realistic arrival date."
+      },
+      {
+        "title": "Competitive prices",
+        "description": "Itemised quotations with equipment, installation and warranty written separately."
+      },
+      {
+        "title": "After-sales warranty",
+        "description": "Claims handled on your behalf, with the paperwork kept in one place."
+      }
+    ],
+    "statsEyebrow": "By the numbers",
+    "statsTitle": "Alpha Solutions at a glance",
+    "statsNote": "Placeholder figures, shown until verified numbers are approved.",
+    "brandsTitle": "Brands we supply",
+    "brandsNote": "Brands shown are the brands we supply; availability varies by product.",
+    "teaser": "We kept to the categories we can install and support ourselves. That is why the advice, the equipment and the follow-up come from one team.",
+    "ctaTitle": "Planning a site or replacing an old system?",
+    "ctaBody": "Send the room count, the number of cameras or a photo of the rack, and we will tell you what is worth buying."
+  },
+  "blog": {
+    "eyebrow": "Blog",
+    "title": "Notes from the field",
+    "description": "Practical notes on cameras, networks, access control and power — written from installations, not from brochures.",
+    "latestEyebrow": "From the blog",
+    "latestTitle": "Latest articles",
+    "latestDescription": "What we explain to customers most often, written down once.",
+    "latestPosts": "Latest articles",
+    "pageDescription": "Practical articles on surveillance, networking, access control and backup power from the Alpha Solutions team.",
+    "metaTitle": "{title} | Alpha Solutions",
+    "metaDescription": "Practical articles on surveillance, networking, access control and backup power from the Alpha Solutions team.",
+    "readingTime": "{minutes} min read",
+    "publishedOn": "Published {date}",
+    "author": "Author",
+    "category": "Category",
+    "tags": "Tags",
+    "readMore": "Read more",
+    "shareWhatsapp": "Share on WhatsApp",
+    "copyLink": "Copy link",
+    "copied": "Copied!",
+    "relatedPosts": "Related articles",
+    "noPostsYet": "No articles are published yet. The first one will appear here as soon as it goes live.",
+    "all": "All articles",
+    "pagination": "Pagination",
+    "previousPage": "Previous",
+    "nextPage": "Next",
+    "pageOf": "Page {page} of {total}",
+    "ctaTitle": "Have a site to plan?",
+    "ctaBody": "Send the details and we will come back with a short recommendation before you spend anything."
+  },
+  "offers": {
+    "eyebrow": "Offers",
+    "title": "Marked-down products and coupon codes",
+    "description": "Everything currently on offer in one place: products with a marked-down price, and coupon codes you can copy and paste at checkout.",
+    "pageDescription": "Discounted equipment and active coupon codes from Alpha Solutions.",
+    "note": "Prices on this site are indicative. The written quotation is the final offer.",
+    "discountedTitle": "Marked-down products",
+    "discountedDescription": "The current price sits next to the original one, crossed out.",
+    "discountedCount": "{count} on offer",
+    "emptyDiscounted": "No product is marked down right now. Browse the catalogue, or send us the list and we will price the whole project.",
+    "couponsTitle": "Coupon codes",
+    "couponsDescription": "Copy a code and paste it into the coupon field at checkout. One code per order.",
+    "couponsCount": "{count} active",
+    "emptyCoupons": "No coupon code is public right now.",
+    "emptyCouponsHint": "Codes appear here as soon as they are active in the admin, and stop being listed on their expiry date.",
+    "couponBadgePercent": "-{value}%",
+    "couponBadgeFixed": "-{amount}",
+    "couponMinOrder": "On orders from {amount}",
+    "couponMinOrderLabel": "Minimum order",
+    "couponExpires": "Valid until",
+    "couponExpiresLabel": "Expiry date",
+    "couponCopy": "Copy code",
+    "couponCopied": "Copied",
+    "bundlesTitle": "Bundles priced around the project",
+    "bundlesDescription": "We price a bundle for the equipment a site actually needs, with installation included in the quotation.",
+    "ctaTitle": "Tell us the site and we will build the bundle",
+    "ctaBody": "Number of cameras, doors or tills is enough to start. You will receive an itemised offer."
+  },
+  "downloads": {
+    "eyebrow": "Downloads",
+    "title": "Catalogues, datasheets and guides",
+    "description": "The documents we publish ourselves, plus a direct way to ask for the file for a specific model.",
+    "pageDescription": "Download product catalogues, technical datasheets and installation guides, or request a document from Alpha Solutions.",
+    "filesTitle": "Published documents",
+    "filesDescription": "Files published by the team. Anything not listed here is sent on request.",
+    "filesCount": "{count} documents",
+    "emptyTitle": "No documents are published yet",
+    "emptyBody": "The library is being prepared. Ask for the model or the document you need and we will send the file directly.",
+    "download": "Download",
+    "requestTitle": "Request a document",
+    "requestDescription": "Tell us the model or the system and we will send the datasheet, wiring notes or guide as a file.",
+    "request": "Request on WhatsApp",
+    "note": "Documents are sent as they come from the manufacturer or from our own installation notes; installation itself follows the quotation.",
+    "items": [
+      {
+        "title": "Product catalogue",
+        "description": "An overview of the categories we supply, with typical configurations for shops, offices and villas."
+      },
+      {
+        "title": "Technical datasheets",
+        "description": "Manufacturer specifications for a specific model, including ports, power draw and dimensions."
+      },
+      {
+        "title": "Installation guides",
+        "description": "Wiring and configuration notes for the systems we install most often."
+      }
+    ]
+  },
+  "support": {
+    "eyebrow": "Support",
+    "title": "Help with an order, an installation or a fault",
+    "description": "Send the details below and the technical team will reply during working hours. For anything urgent, WhatsApp is faster.",
+    "pageDescription": "Contact Alpha Solutions support for order questions, installation help, faults and warranty claims.",
+    "formTitle": "Send a support request",
+    "formNote": "Messages go to the support queue and are answered during working hours. For anything urgent, WhatsApp is faster.",
+    "name": "Full name",
+    "namePlaceholder": "Your name",
+    "phone": "Phone",
+    "phonePlaceholder": "01xxxxxxxxx",
+    "email": "Email",
+    "emailPlaceholder": "you@company.com",
+    "category": "Related category",
+    "categoryPlaceholder": "Choose a category",
+    "message": "What do you need?",
+    "messagePlaceholder": "Order number, device model and a short description of the issue.",
+    "submit": "Send request",
+    "submittedTitle": "Request captured",
+    "submittedBody": "We have your request. The team replies during working hours; for anything urgent, message us on WhatsApp.",
+    "another": "Send another request",
+    "faqEyebrow": "FAQ",
+    "faqTitle": "Questions we get every week",
+    "channelsTitle": "Talk to a person",
+    "optional": "optional",
+    "sending": "Sending…",
+    "submittedPreview": "Saved for preview only — this environment is not connected, so use WhatsApp or email for a reply today.",
+    "errors": {
+      "invalid": "Please check the required fields and try again.",
+      "rateLimited": "Too many requests. Please try again in a few minutes.",
+      "failed": "Could not send your request right now. Please try again or message us on WhatsApp."
+    }
+  },
+  "policy": {
+    "notice": "Placeholder text. Final wording is pending legal review.",
+    "updated": "Draft — not yet reviewed",
+    "back": "All policies",
+    "contact": "Questions about this policy? Write to info@alpha-eg.com."
+  },
+  "contact": {
+    "eyebrow": "Contact",
+    "title": "Tell us what you need",
+    "description": "Send a photo of the site or a list of the rooms and we will come back with a clear recommendation and a quotation.",
+    "phone": "Phone",
+    "whatsapp": "WhatsApp",
+    "email": "Email",
+    "hours": "Working hours",
+    "address": "Location",
+    "whatsappNote": "Fastest reply",
+    "stepsTitle": "How an order works",
+    "steps": [
+      {
+        "title": "Describe the site",
+        "description": "Share the space, the number of points and what you want the system to do."
+      },
+      {
+        "title": "Get a quotation",
+        "description": "You receive an itemised offer with equipment, installation and warranty terms."
+      },
+      {
+        "title": "Installation and handover",
+        "description": "Our technicians install, test and walk you through the finished system."
+      }
+    ],
+    "pageTitle": "Contact Alpha Solutions",
+    "pageDescription": "Call, message on WhatsApp or email Alpha Solutions for equipment advice, quotations and after-sales support."
+  },
+  "footer": {
+    "tagline": "Security and technology equipment for homes and businesses across Egypt — supplied, installed and supported.",
+    "quickLinks": "Quick links",
+    "newsletterTitle": "Product notes, once a month",
+    "newsletterBody": "New arrivals, installation tips and current offers. No spam.",
+    "emailPlaceholder": "you@company.com",
+    "subscribe": "Subscribe",
+    "subscribed": "Thanks — the newsletter is not connected yet, so nothing was sent. This form is a preview.",
+    "contact": "Contact",
+    "legal": "Legal",
+    "payments": "Payment methods",
+    "rights": "All rights reserved.",
+    "note": "Brand and payment marks are placeholders."
+  },
+  "category": {
+    "highlights": "What we supply",
+    "back": "All categories",
+    "relatedTitle": "Other categories",
+    "consult": "Not sure which model fits? Send us the details and we will recommend one."
+  },
+  "cart": {
+    "title": "Your cart",
+    "empty": "Your cart is empty.",
+    "emptyNote": "Browse the catalogue and add products to your cart.",
+    "item": "Item",
+    "price": "Price",
+    "qty": "Qty",
+    "total": "Total",
+    "subtotal": "Subtotal",
+    "shipping": "Shipping",
+    "discount": "Discount",
+    "grandTotal": "Total",
+    "checkout": "Proceed to checkout",
+    "continue": "Continue shopping",
+    "remove": "Remove",
+    "stockLimit": "Only {count} left in stock.",
+    "freeShippingRemaining": "Add {amount} more for free shipping.",
+    "freeShippingQualified": "You have unlocked free shipping.",
+    "increaseQty": "Increase quantity",
+    "decreaseQty": "Decrease quantity",
+    "merged": "Your guest cart was merged with your account."
+  },
+  "checkout": {
+    "title": "Checkout",
+    "description": "Complete your details and place your order.",
+    "contact": "Contact information",
+    "fullName": "Full name",
+    "phone": "Phone",
+    "email": "Email (optional)",
+    "shippingAddress": "Shipping address",
+    "governorate": "Governorate",
+    "city": "City / area",
+    "street": "Street address",
+    "building": "Building",
+    "floor": "Floor",
+    "apartment": "Apartment",
+    "notes": "Delivery notes (optional)",
+    "shipping": "Shipping",
+    "shippingCost": "Shipping cost",
+    "freeShipping": "Free shipping",
+    "estimated": "Estimated delivery: {min}-{max} days",
+    "selectGovernorate": "Select governorate",
+    "selectCity": "Select city",
+    "payment": "Payment method",
+    "cod": "Cash on Delivery",
+    "codNote": "Pay when your order arrives.",
+    "paymobCard": "Card (Visa / Mastercard)",
+    "paymobMeeza": "Meeza",
+    "paymobWallet": "Mobile wallet",
+    "paymobNote": "Secure payment via Paymob (sandbox/test supported).",
+    "coupon": "Coupon code",
+    "couponPlaceholder": "Enter code",
+    "couponApplied": "Coupon applied.",
+    "couponInvalid": "Invalid or ineligible coupon.",
+    "summary": "Order summary",
+    "placeOrder": "Place order",
+    "processing": "Placing order…",
+    "guestNote": "You can check out as a guest, or sign in to save addresses and track orders.",
+    "stockError": "Some items are out of stock or exceed available quantity. Please review your cart.",
+    "success": "Order placed",
+    "required": "This field is required."
+  },
+  "order": {
+    "confirmationTitle": "Order confirmed",
+    "confirmationBody": "Thank you. Your order has been received.",
+    "number": "Order number",
+    "status": "Status",
+    "date": "Date",
+    "items": "Items",
+    "shippingTo": "Shipping to",
+    "payment": "Payment",
+    "trackTitle": "Track your order",
+    "historyTitle": "Order history",
+    "detailsTitle": "Order details",
+    "noOrders": "You have no orders yet.",
+    "cancelRequest": "Request cancellation",
+    "cancelRequested": "Cancellation requested",
+    "cancelOnlyPending": "Only pending orders can request cancellation.",
+    "backToOrders": "Back to orders",
+    "invoice": "Invoice (PDF)",
+    "statuses": {
+      "pending": "Pending",
+      "confirmed": "Confirmed",
+      "processing": "Processing",
+      "shipped": "Shipped",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
+    },
+    "paymentStatuses": {
+      "pending": "Pending",
+      "authorized": "Authorized",
+      "paid": "Paid",
+      "failed": "Failed",
+      "refunded": "Refunded",
+      "cancelled": "Cancelled"
+    },
+    "paymentMethods": {
+      "cod": "Cash on delivery",
+      "paymob_card": "Card (Visa / Mastercard)",
+      "paymob_meeza": "Meeza",
+      "paymob_wallet": "Mobile wallet"
+    }
+  },
+  "account": {
+    "title": "My account",
+    "profile": "Profile",
+    "addresses": "Addresses",
+    "orders": "Orders",
+    "signIn": "Sign in",
+    "signUp": "Create account",
+    "signOut": "Sign out",
+    "comingSoon": "Account sign-in and management will be fully enabled with Supabase Auth configuration."
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "signupTitle": "Create account",
+    "forgotTitle": "Forgot password",
+    "resetTitle": "Reset password",
+    "email": "Email",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "fullName": "Full name",
+    "phone": "Phone",
+    "signIn": "Sign in",
+    "signUp": "Create account",
+    "signOut": "Sign out",
+    "forgot": "Forgot password?",
+    "sendReset": "Send reset link",
+    "resetPassword": "Set new password",
+    "backToSignIn": "Back to sign in",
+    "noAccount": "Don't have an account?",
+    "haveAccount": "Already have an account?",
+    "checkEmail": "Check your email for the confirmation or reset link.",
+    "signedOut": "You have been signed out.",
+    "errors": {
+      "invalid": "Invalid email or password.",
+      "invalidEmail": "Enter a valid email address.",
+      "weakPassword": "Password must be at least 8 characters.",
+      "mismatch": "Passwords do not match.",
+      "required": "This field is required.",
+      "rate": "Too many attempts. Please wait and try again.",
+      "generic": "Something went wrong. Please try again.",
+      "config": "Authentication is not configured yet (Supabase).",
+      "samePassword": "New password must be different."
+    }
+  },
+  "invoicePage": {
+    "title": "Invoice",
+    "print": "Print / Save PDF"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "toggle": "Toggle light and dark"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The page you are looking for has moved, or it never existed.",
+    "home": "Back to home",
+    "catalogue": "Browse the catalogue"
+  },
+  "wishlist": {
+    "title": "Saved items",
+    "subtitle": "Products you want to come back to.",
+    "emptyTitle": "Nothing saved yet",
+    "emptyBody": "Tap the heart on any product to keep it here. Saved items stay in this browser, and follow you to your account when you sign in.",
+    "helpCta": "Ask about a product",
+    "save": "Save",
+    "saved": "Saved",
+    "addToWishlist": "Save to wishlist",
+    "removeFromWishlist": "Remove from wishlist",
+    "remove": "Remove",
+    "moveToCart": "Move to cart",
+    "outOfStock": "Out of stock",
+    "askPrice": "Ask for a quote",
+    "count": "{count, plural, =0 {No saved products} one {# saved product} other {# saved products}}",
+    "loading": "Loading saved products"
+  },
+  "errorPage": {
+    "eyebrow": "Something went wrong",
+    "title": "We could not load this page",
+    "body": "The request failed on our side. Try again, or go back to the homepage and continue browsing.",
+    "retry": "Try again",
+    "home": "Back to home"
+  },
+  "admin": {
+    "title": "Dashboard",
+    "storefront": "View store",
+    "accessDenied": {
+      "title": "No dashboard access",
+      "body": "This account is signed in as a customer. An administrator must give it a staff role before it can open the dashboard.",
+      "signIn": "Sign in with another account"
+    },
+    "unconfigured": {
+      "title": "Database not configured",
+      "body": "Supabase credentials are missing in this environment, so the dashboard cannot load any data."
+    },
+    "nav": {
+      "overview": "Overview",
+      "orders": "Orders",
+      "products": "Products",
+      "inventory": "Inventory",
+      "coupons": "Coupons",
+      "shipping": "Shipping",
+      "messages": "Messages",
+      "content": "FAQs",
+      "settings": "Settings",
+      "staff": "Staff",
+      "audit": "Audit log"
+    },
+    "roles": {
+      "admin": "Administrator",
+      "editor": "Editor",
+      "support": "Support",
+      "customer": "Customer"
+    },
+    "common": {
+      "search": "Search",
+      "filter": "Filter",
+      "apply": "Apply",
+      "reset": "Reset",
+      "all": "All",
+      "save": "Save",
+      "edit": "Edit",
+      "create": "Create",
+      "back": "Back",
+      "date": "Date",
+      "status": "Status",
+      "payment": "Payment",
+      "method": "Method",
+      "total": "Total",
+      "actions": "Actions",
+      "customer": "Customer",
+      "phone": "Phone",
+      "email": "Email",
+      "governorate": "Governorate",
+      "city": "City",
+      "noResults": "Nothing matches these filters.",
+      "noData": "No data yet.",
+      "active": "Active",
+      "inactive": "Inactive",
+      "view": "View",
+      "none": "—",
+      "yes": "Yes",
+      "no": "No",
+      "optional": "optional"
+    },
+    "form": {
+      "saving": "Saving…",
+      "saved": "Saved",
+      "errors": {
+        "failed": "The change could not be saved. Try again.",
+        "invalid": "Check the highlighted values and try again.",
+        "forbidden": "Your role is not allowed to do this.",
+        "anonymous": "Your session expired. Sign in again.",
+        "unconfigured": "The database is not configured.",
+        "notFound": "That record no longer exists.",
+        "duplicate": "That code or slug is already used.",
+        "invalidReference": "The selected category or brand no longer exists.",
+        "invalidValue": "A value is outside the allowed range.",
+        "percentage": "A percentage discount must be between 0 and 100.",
+        "invalidDate": "Enter a valid expiry date.",
+        "range": "Maximum days must be greater than or equal to minimum days.",
+        "terminal": "A refunded order cannot change status here.",
+        "selfRole": "You cannot change your own role.",
+        "financialFields": "Totals and payment state are system values and cannot be edited here."
+      },
+      "messages": {
+        "saved": "Saved",
+        "statusSaved": "Order status updated",
+        "productSaved": "Product updated",
+        "productCreated": "Product created",
+        "stockSaved": "Stock updated",
+        "couponSaved": "Coupon saved",
+        "unchanged": "Nothing to change"
+      }
+    },
+    "overview": {
+      "title": "Store overview",
+      "description": "Live counts from the database. Totals appear only where the data defines them.",
+      "ordersByStatus": "Orders by status",
+      "paidTotal": "Value of paid orders",
+      "paidNote": "Sum of orders whose payment status is paid. It is not a revenue report.",
+      "recentOrders": "Recent orders",
+      "lowStock": "Low stock",
+      "newMessages": "New messages",
+      "publishedProducts": "Published products",
+      "noOrders": "No orders yet.",
+      "viewAll": "View all"
+    },
+    "orders": {
+      "title": "Orders",
+      "description": "Search and fulfil orders. Totals and payment state are read-only here.",
+      "searchPlaceholder": "Order number, name, phone or email",
+      "orderNumber": "Order",
+      "placed": "Placed",
+      "items": "Items",
+      "qty": "Qty",
+      "subtotal": "Subtotal",
+      "shipping": "Shipping",
+      "discount": "Discount",
+      "coupon": "Coupon",
+      "notes": "Notes",
+      "statusHistory": "Status history",
+      "updateStatus": "Update status",
+      "newStatus": "New status",
+      "note": "Note",
+      "notePlaceholder": "Optional note for the history log",
+      "invoice": "Invoice",
+      "cancelRequested": "Customer asked to cancel",
+      "stockCommitted": "Stock committed",
+      "protectedNote": "Payment status comes from the payment provider webhook and cannot be edited here.",
+      "detailTitle": "Order",
+      "shippingAddress": "Shipping address",
+      "contact": "Contact",
+      "noHistory": "No status changes recorded.",
+      "by": "by",
+      "paymentCode": "Payment method"
+    },
+    "products": {
+      "title": "Products",
+      "description": "Create and edit catalogue entries. Prices and stock are validated on the server.",
+      "searchPlaceholder": "Name, SKU or slug",
+      "name": "Name",
+      "sku": "SKU",
+      "price": "Price",
+      "stock": "Stock",
+      "status": "Status",
+      "category": "Category",
+      "brand": "Brand",
+      "images": "Images",
+      "new": "New product",
+      "createTitle": "New product",
+      "editTitle": "Edit product",
+      "slug": "Slug",
+      "slugHint": "Lowercase Latin letters, numbers and dashes. Used in the product URL.",
+      "nameEn": "Name (English)",
+      "nameAr": "Name (Arabic)",
+      "summaryEn": "Summary (English)",
+      "summaryAr": "Summary (Arabic)",
+      "descriptionEn": "Description (English)",
+      "descriptionAr": "Description (Arabic)",
+      "discount": "Discount %",
+      "featured": "Featured",
+      "isNew": "New arrival",
+      "imagesHint": "One path or URL per line. Leave empty to use the neutral placeholder.",
+      "categoryPlaceholder": "Choose a category",
+      "brandPlaceholder": "No brand",
+      "subcategory": "Subcategory",
+      "subcategoryPlaceholder": "No subcategory",
+      "empty": "No products yet.",
+      "imageCount": "{count} files",
+      "status_published": "Published",
+      "status_draft": "Draft",
+      "status_archived": "Archived",
+      "sections": {
+        "basics": "Basics",
+        "pricing": "Pricing and stock",
+        "classification": "Classification",
+        "images": "Images",
+        "specs": "Specs and descriptions",
+        "flags": "Flags"
+      },
+      "saveDraft": "Save as draft",
+      "savePublish": "Save and publish",
+      "duplicate": "Duplicate product",
+      "duplicateConfirm": "Create a draft copy?",
+      "duplicateYes": "Yes, duplicate",
+      "duplicateCancel": "Cancel",
+      "duplicateHint": "The copy is saved as a draft with no SKU and no featured/new flags.",
+      "duplicatedNotice": "Draft copy created. Review it, then publish when it is ready.",
+      "fieldErrors": {
+        "required": "This field is required.",
+        "slug": "Use lowercase letters, numbers and single dashes only.",
+        "tooLong": "This value is too long.",
+        "outOfRange": "This number is outside the allowed range.",
+        "format": "Check the format of this value.",
+        "invalid": "Check this value.",
+        "categoryRequired": "Choose a main category."
+      }
+    },
+    "inventory": {
+      "title": "Inventory",
+      "description": "Products at or below the low-stock threshold. Order stock is committed by the checkout flow, not here.",
+      "threshold": "Threshold",
+      "product": "Product",
+      "empty": "No low-stock products."
+    },
+    "coupons": {
+      "title": "Coupons",
+      "description": "Discount codes with usage limits. Redemption stays atomic in checkout.",
+      "code": "Code",
+      "type": "Type",
+      "value": "Value",
+      "minOrder": "Minimum order",
+      "expires": "Expires",
+      "usageLimit": "Usage limit",
+      "used": "Used",
+      "active": "Active",
+      "percentage": "Percentage",
+      "fixed": "Fixed amount",
+      "createTitle": "New coupon",
+      "empty": "No coupons yet.",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "never": "None",
+      "unlimited": "Unlimited"
+    },
+    "shipping": {
+      "title": "Shipping",
+      "description": "Governorate rates used by checkout, and the free-shipping threshold.",
+      "governorate": "Governorate",
+      "city": "City",
+      "rate": "Rate",
+      "days": "Delivery days",
+      "freeThreshold": "Free-shipping threshold",
+      "freeThresholdHint": "Orders at or above this subtotal ship free. Set 0 to disable.",
+      "saveSettings": "Save threshold",
+      "empty": "No shipping rates.",
+      "allCities": "All cities"
+    },
+    "messages": {
+      "title": "Messages",
+      "description": "Contact-form submissions. Reading a message does not reply to the customer.",
+      "from": "From",
+      "contact": "Contact",
+      "subject": "Subject",
+      "message": "Message",
+      "received": "Received",
+      "empty": "No messages yet.",
+      "noSubject": "No subject",
+      "markRead": "Mark as read",
+      "markReplied": "Mark as replied",
+      "archive": "Archive",
+      "currentStatus": "Status",
+      "status_new": "New",
+      "status_read": "Read",
+      "status_replied": "Replied",
+      "status_archived": "Archived"
+    },
+    "content": {
+      "title": "FAQs",
+      "description": "Support answers shown on the support page. Draft or unapproved copy is your responsibility to confirm.",
+      "question": "Question",
+      "answer": "Answer",
+      "order": "Order",
+      "addFaq": "New FAQ",
+      "empty": "No FAQs yet.",
+      "category": "Category",
+      "active": "Visible on the site"
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Company details used at checkout and on invoices.",
+      "companyTitle": "Company and invoice details",
+      "companyNote": "Only approved values belong here. Empty fields stay hidden on the invoice instead of showing a placeholder.",
+      "nameEn": "Company name (English)",
+      "nameAr": "Company name (Arabic)",
+      "hotline": "Hotline",
+      "whatsapp": "WhatsApp",
+      "email": "Email",
+      "warranty": "Warranty text",
+      "taxId": "Tax ID",
+      "crNumber": "Commercial register number",
+      "save": "Save company details",
+      "commerceTitle": "Checkout settings",
+      "commerceNote": "Free-shipping threshold is also edited on the shipping page."
+    },
+    "staff": {
+      "title": "Staff",
+      "description": "Roles decide what the dashboard allows. Role changes are limited to administrators.",
+      "name": "Name",
+      "role": "Role",
+      "since": "Added",
+      "save": "Save role",
+      "empty": "No staff accounts yet.",
+      "provisionNote": "Creating staff accounts is not possible from the dashboard: an account must sign up first, then an administrator assigns the role here.",
+      "selfNote": "You cannot change your own role."
+    },
+    "audit": {
+      "title": "Audit log",
+      "description": "Append-only record of dashboard changes. Customers cannot read it.",
+      "actor": "Actor",
+      "action": "Action",
+      "target": "Target",
+      "summary": "Summary",
+      "at": "When",
+      "empty": "No entries yet.",
+      "unavailable": "The audit table is not provisioned yet. Apply the admin dashboard migration (`supabase/migrations/20260501000006_admin_dashboard.sql`) to start recording changes; staff operations keep working meanwhile."
+    },
+    "pagination": {
+      "prev": "Previous",
+      "next": "Next",
+      "pageInfo": "Page {page} of {pages}",
+      "total": "{total} records"
+    },
+    "csv": {
+      "exportOrders": "Export orders CSV",
+      "exportProducts": "Export products CSV",
+      "importTitle": "Import stock and prices",
+      "importHint": "Upload a CSV that updates existing products by SKU or slug. Preview first — nothing is written until you press Apply, and products are never created or deleted by an import.",
+      "columnsHint": "sku,price,stock   (or slug instead of sku; price and stock are both optional per row)",
+      "chooseFile": "Choose CSV file",
+      "preview": "Preview",
+      "apply": "Apply changes",
+      "summaryPreview": "Preview: {rows} rows, {updates} valid updates",
+      "summaryApplied": "Applied: {applied} of {updates} valid rows updated",
+      "skipped": "{count} not found",
+      "issues": "Rejected rows",
+      "moreIssues": "+{count} more rejected rows",
+      "line": "Line",
+      "applyHint": "Check the numbers, then press Apply changes.",
+      "err_noFile": "Choose a CSV file first.",
+      "err_tooLarge": "That file is larger than 1 MB. Split it into smaller batches.",
+      "err_badFormat": "The file could not be read as CSV.",
+      "err_missingKey": "The header needs a \"sku\" or \"slug\" column.",
+      "err_missingValues": "The header needs a \"price\" or \"stock\" column.",
+      "err_empty": "The file has no data rows.",
+      "err_tooMany": "Apply at most 500 rows per import.",
+      "err_forbidden": "Your role cannot import catalogue data.",
+      "err_anonymous": "Your session expired. Sign in again.",
+      "err_unconfigured": "The database is not configured.",
+      "err_failed": "The import failed. Nothing was changed for the rejected rows.",
+      "issue_missingKey": "missing SKU/slug",
+      "issue_duplicateKey": "duplicate key in this file",
+      "issue_invalidPrice": "price must be a number between 0 and 10,000,000",
+      "issue_invalidStock": "stock must be a whole number, 0 or more",
+      "issue_noValues": "no price or stock value",
+      "issue_notFound": "no product with that key",
+      "issue_updateFailed": "update rejected by the database",
+      "issue_forbidden": "your role is not allowed to update products",
+      "issue_failed": "update failed"
+    }
+  },
+  "legal": {
+    "nav": {
+      "privacy": "Privacy Policy",
+      "terms": "Terms of Service",
+      "shipping": "Shipping Policy",
+      "refund": "Refund Policy",
+      "warranty": "Warranty Terms"
+    },
+    "eyebrow": "Legal",
+    "lastUpdated": "Last updated: {date}",
+    "toc": "On this page",
+    "related": "Other policies",
+    "figuresTitle": "Current terms at a glance",
+    "figures": {
+      "freeShipping": "Free delivery on orders above {amount} EGP",
+      "returnWindow": "Returns accepted within {days} days of delivery",
+      "warranty": "Manufacturer warranty of {months} months"
+    },
+    "contactTitle": "Questions about this page?",
+    "contactBody": "Write to {email} or call {phone} and mention the page you are asking about.",
+    "pages": {
+      "privacy": {
+        "title": "Privacy Policy",
+        "description": "What information we collect, how we use it, and the choices you have.",
+        "sections": [
+          {
+            "heading": "Who we are",
+            "body": "Alpha Solutions supplies security and technology equipment in Egypt, with delivery across the country. This page explains what information we handle when you browse this site, contact us, or place an order, and the choices you have."
+          },
+          {
+            "heading": "Information we collect",
+            "body": "**Details you give us.** Your name, phone number, email address, delivery address and the message you write reach us through the contact, support, quotation and checkout forms.\n\n**Order details.** The items you order, the delivery address and the payment method you choose.\n\n**Basic technical data.** Our hosting provider records the pages you visit and the browser or device you use in standard server logs.\n\n**Preferences saved in your browser.** Your theme, cart and wishlist choices are stored on your device and are not sent to us."
+          },
+          {
+            "heading": "How we use information",
+            "body": "We use this information to answer your questions, prepare quotations, confirm and deliver orders, arrange installation, provide after-sales support, keep the records the law requires, and protect the site against misuse. We do not sell your personal data."
+          },
+          {
+            "heading": "Payments",
+            "body": "We accept cash on delivery and card payments. Card payments are processed by Paymob, our payment provider. Card details are entered on the Paymob payment page and are not stored by us."
+          },
+          {
+            "heading": "Who we share information with",
+            "body": "We share only what is needed to complete what you asked for: our hosting and database provider, our payment provider, the service we use to send order emails, and the courier or installer handling your delivery. We may also disclose information where the law requires it."
+          },
+          {
+            "heading": "How long we keep information",
+            "body": "We keep order and support records for as long as needed to serve you and to meet accounting and legal requirements. When information is no longer needed we delete it or make it anonymous."
+          },
+          {
+            "heading": "Your choices and rights",
+            "body": "Under applicable data protection law you can ask for a copy of the information we hold about you, ask us to correct it, or ask us to delete it where we no longer need it. Write to us and we will respond. You can also clear your browser storage at any time to remove the preferences saved on your device."
+          },
+          {
+            "heading": "Security",
+            "body": "Access to order and support records is limited to the team members who need it, and data travels over encrypted connections. No system is completely secure, so please avoid sending sensitive documents through the contact form."
+          },
+          {
+            "heading": "Changes to this policy",
+            "body": "When this policy changes we update this page and the date shown here. Material changes are highlighted on the site."
+          },
+          {
+            "heading": "Contact us",
+            "body": "Questions about this policy? Use the contact details below."
+          }
+        ]
+      },
+      "terms": {
+        "title": "Terms of Service",
+        "description": "The rules for using this website and ordering from Alpha Solutions.",
+        "sections": [
+          {
+            "heading": "Using this site",
+            "body": "This site presents the equipment and services we supply. The content is for general information and may change without notice. Please do not interfere with the site, attempt to reach areas that are not public, or copy its content for commercial use."
+          },
+          {
+            "heading": "Products and specifications",
+            "body": "Product pages describe the equipment we supply. Specifications follow the manufacturer documentation supplied with each item. Photographs are illustrative, so small differences in colour, finish or packaging are possible."
+          },
+          {
+            "heading": "Prices",
+            "body": "Prices are shown in Egyptian pounds and are indicative. Delivery charges are confirmed at checkout or in your quotation. The quotation we issue and you accept is the binding offer: it sets out the equipment, the installation scope and the total price."
+          },
+          {
+            "heading": "Orders and payment",
+            "body": "You can pay cash on delivery or by card through Paymob. Card payments are processed by Paymob and we do not receive or store your card details. An order is confirmed once we accept it and confirm stock and delivery with you."
+          },
+          {
+            "heading": "Delivery, returns and warranty",
+            "body": "Delivery follows our shipping policy, returns follow our refund policy, and equipment is covered as described in our warranty terms. Those three pages form part of these terms."
+          },
+          {
+            "heading": "Installation and configuration",
+            "body": "Installation, configuration and commissioning are quoted separately unless your quotation includes them. Work is carried out by our team, or by an installer we arrange."
+          },
+          {
+            "heading": "Content and intellectual property",
+            "body": "The text, logos and photographs on this site belong to Alpha Solutions or to their respective owners and may not be reused commercially without permission. Manufacturer names and logos remain the property of their owners."
+          },
+          {
+            "heading": "Availability and delays",
+            "body": "We aim to keep stock information accurate, but availability can change. We are not responsible for delays caused by events outside our control, such as courier delays, power cuts or other emergencies. If something you ordered cannot be supplied, we will tell you and agree an alternative or a refund."
+          },
+          {
+            "heading": "Liability",
+            "body": "We are responsible for supplying the equipment and services described in your accepted quotation. To the extent the law allows, we are not liable for indirect losses such as lost profit or lost recordings. Nothing in these terms limits rights you have under applicable consumer protection law."
+          },
+          {
+            "heading": "Changes to these terms",
+            "body": "When these terms change we update this page and the date shown here. The terms in force when you place an order apply to that order."
+          },
+          {
+            "heading": "Contact us",
+            "body": "Questions about these terms? Use the contact details below."
+          }
+        ]
+      },
+      "shipping": {
+        "title": "Shipping Policy",
+        "description": "Where we deliver, how orders are sent, and what happens when something goes wrong.",
+        "sections": [
+          {
+            "heading": "Where we deliver",
+            "body": "We deliver across Egyptian governorates. Remote areas, islands and large installations are served by arrangement: our team confirms coverage for your address before dispatch."
+          },
+          {
+            "heading": "Delivery charges",
+            "body": "Delivery charges depend on the destination, the size and weight of the order, and whether installation is included. The charge is shown at checkout or stated in your quotation before you confirm. When a free-delivery threshold is in force it appears at the top of this page and is applied automatically in the cart."
+          },
+          {
+            "heading": "How long delivery takes",
+            "body": "Items in stock are usually handed to the courier within a few working days. Special-order equipment is priced together with an expected arrival date. Every timing we give is an estimate, confirmed when your order is accepted."
+          },
+          {
+            "heading": "Receiving your order",
+            "body": "Please check the packaging and contents when the order arrives. Note any visible damage on the delivery note and tell us about shortages or damage as soon as possible. Keep the packaging until you have checked the item."
+          },
+          {
+            "heading": "Installation and bulky items",
+            "body": "Cameras, recorders, network equipment and other installed systems can be fitted by our team, or by an installer we arrange. Installation is quoted separately unless your quotation includes it."
+          },
+          {
+            "heading": "Failed deliveries",
+            "body": "If nobody is available to receive an order, the courier will contact you to rearrange delivery. Repeated failed attempts may add a re-delivery charge, which we confirm with you before any further attempt."
+          },
+          {
+            "heading": "Tracking and help",
+            "body": "We share tracking details wherever the courier provides them. For any delivery question, contact us with your order number."
+          }
+        ]
+      },
+      "refund": {
+        "title": "Refund Policy",
+        "description": "How returns and refunds work for equipment ordered from Alpha Solutions.",
+        "sections": [
+          {
+            "heading": "Returning equipment",
+            "body": "You can ask to return equipment you have received. The period in which returns are accepted is stated on the product page or confirmed by our team when you order. If neither states a period, contact us before sending anything back so we can confirm the options for your order."
+          },
+          {
+            "heading": "Condition of returned items",
+            "body": "Returned items should be unused, complete and in their original packaging, with accessories, manuals and the invoice. Items that have been installed, configured or used may not be resellable as new, and we check the condition before approving a refund."
+          },
+          {
+            "heading": "Items we cannot accept",
+            "body": "Consumable parts, custom-configured equipment and items damaged after delivery cannot normally be returned. If we cannot accept a return we will always tell you the reason."
+          },
+          {
+            "heading": "Starting a return",
+            "body": "Contact us with your order number and the reason for the return. We will confirm whether the item qualifies and arrange collection or drop-off."
+          },
+          {
+            "heading": "Refunds",
+            "body": "Once a return is approved and the item has been checked, we confirm the refund amount and the method in writing before processing it. Refunds go to the payment method used for the order unless we agree otherwise. Card refunds are processed through Paymob; cash-on-delivery orders are refunded by bank transfer or in cash at our office."
+          },
+          {
+            "heading": "Damaged or incorrect items",
+            "body": "If an item arrives damaged, faulty or different from what you ordered, tell us as soon as possible with photographs where you can. We will arrange a replacement, a repair or a refund."
+          },
+          {
+            "heading": "Delivery charges",
+            "body": "The original delivery charge is refunded only when the return is caused by our error or by a faulty item."
+          }
+        ]
+      },
+      "warranty": {
+        "title": "Warranty Terms",
+        "description": "What the warranty covers, what it excludes, and how to make a claim.",
+        "sections": [
+          {
+            "heading": "What the warranty covers",
+            "body": "Equipment we supply carries the manufacturer warranty for the period printed on your invoice or stated on the product page. Cover applies to manufacturing defects that appear during normal use."
+          },
+          {
+            "heading": "How long cover lasts",
+            "body": "Warranty length depends on the product and on the manufacturer terms for that item. If the period is not shown on the product page, ask us before you buy and we will confirm the cover for the exact model."
+          },
+          {
+            "heading": "What is not covered",
+            "body": "Physical damage, water or liquid damage, lightning and power-surge damage, unauthorised repair or modification, and consumable parts are not covered. Damage caused by installation carried out by a third party is also excluded."
+          },
+          {
+            "heading": "Making a claim",
+            "body": "Contact us with your invoice number, the product serial number and a description of the fault. We inspect the item and either repair it, replace it, or refer it to the manufacturer service centre."
+          },
+          {
+            "heading": "Repairs and replacements",
+            "body": "Repaired or replaced items remain covered for the rest of the original warranty period unless the manufacturer states otherwise. Data stored on a device, such as recordings and settings, is not covered: please back it up before handing equipment in."
+          },
+          {
+            "heading": "Installation workmanship",
+            "body": "Our workmanship on installation carried out by our team is covered as described in your quotation. Faults caused by later changes made by another party are not covered."
+          },
+          {
+            "heading": "Your legal rights",
+            "body": "This warranty is in addition to the rights you have under applicable consumer protection law."
+          }
+        ]
+      }
+    }
+  },
+  "whatsapp": {
+    "name": "WhatsApp",
+    "ariaLabel": "Message us on WhatsApp"
+  },
+    "designPreview": {
+      "title": "Design foundations",
+      "intro": "Internal review surface for the shared tokens and primitives. Rendered in both themes, never indexed or linked from the site.",
+      "light": "Light theme",
+      "dark": "Dark theme",
+      "typography": "Typography",
+      "display": "Display 40-56",
+      "h1": "Heading 1 · 32-40",
+      "h2": "Heading 2 · 24-28",
+      "h3": "Heading 3 · 18-20",
+      "body": "Body 16 · line height 1.6. Prices and quantities line up: 12,450 EGP.",
+      "small": "Small 14 · supporting copy under a title.",
+      "caption": "Caption 12 · the smallest step on the scale.",
+      "buttons": "Buttons",
+      "primary": "Add to cart",
+      "secondary": "View details",
+      "ghost": "Compare",
+      "danger": "Remove",
+      "sizes": "Sizes",
+      "smallSize": "Small",
+      "mediumSize": "Medium",
+      "largeSize": "Large",
+      "states": "States",
+      "default": "Default",
+      "hover": "Hover",
+      "focus": "Focus",
+      "disabled": "Disabled",
+      "loading": "Loading",
+      "badges": "Badges",
+      "neutral": "Open box",
+      "brand": "Trade price",
+      "stockIn": "In stock",
+      "stockLow": "Low stock",
+      "stockOut": "Out of stock",
+      "discount": "-15%",
+      "isNew": "New",
+      "cards": "Cards",
+      "cardTitle": "Product surface",
+      "cardBody": "One border carries the shape. A single soft shadow appears on hover, with a 2px lift, and disappears under reduced motion.",
+      "forms": "Form fields",
+      "labelEmail": "Email address",
+      "hintEmail": "Used only for order updates.",
+      "errorEmail": "Enter a valid email address.",
+      "labelCategory": "Category",
+      "labelNotes": "Delivery notes",
+      "placeholderNotes": "Gate number, floor, landmark",
+      "feedback": "Feedback and empty states",
+      "skeleton": "Loading skeleton",
+      "emptyTitle": "No products match these filters",
+      "emptyBody": "Clear a filter or browse every category in the catalogue.",
+      "emptyAction": "Clear filters",
+      "tokens": "Colour tokens",
+      "tokensBody": "Neutral surfaces do the structural work, indigo is the only accent, and status colours appear only on status."
+    }
+}
