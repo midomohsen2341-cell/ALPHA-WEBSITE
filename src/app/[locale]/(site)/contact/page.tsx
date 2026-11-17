@@ -7,7 +7,7 @@ import { Reveal } from '@/components/ui/Reveal'
 import { pick } from '@/lib/catalog'
 import { cx } from '@/lib/cx'
 import { site, whatsappLink } from '@/lib/site'
-import { alternatesFor } from '@/lib/seo'
+import { alternatesFor, pageSocial } from '@/lib/seo'
 
 /** Public page: no per-request state, so it can be served from ISR. */
 export const revalidate = 300
@@ -27,10 +27,13 @@ type Channel = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
   const t = await getTranslations({ locale, namespace: 'contact' })
+  const title = t('pageTitle')
+  const description = t('pageDescription')
   return {
-    title: t('pageTitle'),
-    description: t('pageDescription'),
+    title,
+    description,
     alternates: alternatesFor(locale, '/contact'),
+    ...pageSocial({ locale, path: '/contact', title, description }),
   }
 }
 
@@ -126,8 +129,15 @@ export default async function ContactPage({ params }: Props) {
             <h2 className="text-lg font-semibold text-ink">{t('stepsTitle')}</h2>
             <ol className="mt-5 space-y-3">
               {steps.map((step, index) => (
-                <Reveal key={step.title} delay={index * 0.05}>
-                  <li className="flex gap-4 rounded-card border border-line bg-muted/60 p-5">
+                // The <li> is the list child, and the reveal wrapper lives INSIDE
+                // it: an animated <div> directly inside an <ol> is an invalid list
+                // child (axe: list/listitem, serious) and hides the step count
+                // from a screen reader.
+                <li key={step.title}>
+                  <Reveal
+                    delay={index * 0.05}
+                    className="flex gap-4 rounded-card border border-line bg-muted/60 p-5"
+                  >
                     <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-fill text-xs font-bold text-white">
                       {index + 1}
                     </span>
@@ -135,8 +145,8 @@ export default async function ContactPage({ params }: Props) {
                       <h3 className="text-sm font-semibold text-ink">{step.title}</h3>
                       <p className="mt-1 text-sm leading-relaxed text-ink-soft">{step.description}</p>
                     </div>
-                  </li>
-                </Reveal>
+                  </Reveal>
+                </li>
               ))}
             </ol>
 

@@ -94,6 +94,11 @@ const descriptionCounts = countBy(rows.map((row) => row.description ?? '(none)')
 
 const duplicates = Object.entries(titleCounts).filter(([, n]) => n > 1)
 const duplicateDescriptions = Object.entries(descriptionCounts).filter(([, n]) => n > 1)
+// The social card must describe the page, not the whole site: a page that
+// declares only a title used to inherit the layout's card, so fourteen pages
+// per locale shared one og:title. Both signals are reported now.
+const ogTitleCounts = countBy(rows.map((row) => row.og.title ?? '(none)'))
+const duplicateOgTitles = Object.entries(ogTitleCounts).filter(([, n]) => n > 1)
 const problems = []
 for (const row of rows) {
   if (row.status !== 200) problems.push(`${row.path}: HTTP ${row.status}`)
@@ -105,6 +110,13 @@ for (const row of rows) {
   }
   if (!row.og.image) problems.push(`${row.path}: missing og:image`)
   if (!row.twitter.card) problems.push(`${row.path}: missing twitter:card`)
+  // `title` carries the layout template suffix, so the card title is a prefix.
+  if (row.og.title && row.title && !row.title.startsWith(row.og.title)) {
+    problems.push(`${row.path}: og:title "${row.og.title}" does not match the page title`)
+  }
+  if (row.og.title && row.og.title !== row.title && ogTitleCounts[row.og.title] > 1) {
+    problems.push(`${row.path}: og:title shared with ${ogTitleCounts[row.og.title] - 1} other page(s)`)
+  }
   if (row.jsonLdErrors.length) problems.push(`${row.path}: JSON-LD parse error ${row.jsonLdErrors[0]}`)
 }
 
@@ -115,6 +127,7 @@ console.log(`sitemap URLs: ${urls.length}`)
 console.log(`per-locale: ${JSON.stringify({ en: rows.filter((r) => r.path.startsWith('/en')).length, ar: rows.filter((r) => r.path.startsWith('/ar')).length })}`)
 console.log(`duplicate titles: ${duplicates.length ? JSON.stringify(duplicates) : 'none'}`)
 console.log(`duplicate descriptions: ${duplicateDescriptions.length ? JSON.stringify(duplicateDescriptions) : 'none'}`)
+console.log(`duplicate og:titles: ${duplicateOgTitles.length ? JSON.stringify(duplicateOgTitles) : 'none'}`)
 console.log(`structured data types seen: ${JSON.stringify(countBy(rows.flatMap((r) => r.structured)))}`)
 console.log(`problems (${problems.length}):`)
 for (const problem of problems.slice(0, 25)) console.log('  -', problem)

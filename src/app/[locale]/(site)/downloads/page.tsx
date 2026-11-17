@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Download, FileArchive, FileText, FolderOpen, MessageCircle } from 'lucide-react'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
+import { pageSocial } from '@/lib/seo'
 import { Container } from '@/components/ui/Container'
 import { CtaBanner } from '@/components/ui/CtaBanner'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -24,14 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       canonical: `/${locale}/downloads`,
       languages: { en: '/en/downloads', ar: '/ar/downloads', 'x-default': '/en/downloads' },
     },
-    openGraph: {
-      type: 'website',
-      title: t('title'),
-      description: t('pageDescription'),
-      url: `/${locale}/downloads`,
-      locale: locale === 'ar' ? 'ar_EG' : 'en_US',
-      images: ['/opengraph-image.png'],
-    },
+    ...pageSocial({ locale, path: '/downloads', title: t('eyebrow'), description: t('pageDescription') }),
   }
 }
 

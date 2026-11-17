@@ -48,8 +48,16 @@ try {
   browser = await chromium.launch({ channel: 'msedge' })
 }
 
-const cdp = await browser.newBrowserCDPSession()
-await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+// CPU throttling is a DevTools-protocol feature that newer Chromium builds no
+// longer expose to `newBrowserCDPSession()`. Try it, and record honestly
+// whether the numbers below were measured under throttle.
+let cpuThrottle = '4x'
+try {
+  const cdp = await browser.newBrowserCDPSession()
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+} catch (error) {
+  cpuThrottle = `unavailable (${String(error.message ?? error).split('\n')[0]})`
+}
 
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
@@ -91,8 +99,13 @@ for (const [name, path] of routes) {
 
 await browser.close()
 fs.mkdirSync(OUT, { recursive: true })
-fs.writeFileSync(`${OUT}/perf.json`, JSON.stringify({ base: BASE, at: new Date().toISOString(), results }, null, 2))
+fs.writeFileSync(
+  `${OUT}/perf.json`,
+  JSON.stringify({ base: BASE, at: new Date().toISOString(), cpuThrottle, lighthouse: 'NOT RUN (not a project dependency)', results }, null, 2),
+)
 
+console.log(`CPU throttle: ${cpuThrottle}`)
+console.log('Lighthouse: NOT RUN (lighthouse is not installed and cannot be added here)')
 console.log('route     status  LCP(ms)  CLS     TBT(ms)  TTFB  load  KB   requests')
 for (const [name, row] of Object.entries(results)) {
   console.log(

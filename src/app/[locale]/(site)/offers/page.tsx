@@ -11,7 +11,7 @@ import { Link } from '@/i18n/navigation'
 import { getFeaturedProducts, getProducts } from '@/lib/data'
 import { discountedProducts } from '@/lib/offers/logic'
 import { getPublicCoupons } from '@/lib/offers/queries'
-import { alternatesFor } from '@/lib/seo'
+import { alternatesFor, pageSocial } from '@/lib/seo'
 
 type Props = { params: Promise<{ locale: string }> }
 
@@ -21,10 +21,13 @@ export const revalidate = 60
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
   const t = await getTranslations({ locale, namespace: 'offers' })
+  const title = t('eyebrow')
+  const description = t('pageDescription')
   return {
-    title: t('eyebrow'),
-    description: t('pageDescription'),
+    title,
+    description,
     alternates: alternatesFor(locale, '/offers'),
+    ...pageSocial({ locale, path: '/offers', title, description }),
   }
 }
 

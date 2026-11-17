@@ -8,6 +8,7 @@ import { CtaBanner } from '@/components/ui/CtaBanner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Reveal } from '@/components/ui/Reveal'
 import { BLOG_PAGE_SIZE, getPublishedPosts } from '@/lib/blog/queries'
+import { absoluteUrl, pageSocial } from '@/lib/seo'
 
 type Props = {
   params: Promise<{ locale: string }>
@@ -31,14 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       canonical: `/${locale}/blog`,
       languages: { en: '/en/blog', ar: '/ar/blog', 'x-default': '/en/blog' },
     },
-    openGraph: {
-      type: 'website',
-      title: t('title'),
-      description: t('pageDescription'),
-      url: `/${locale}/blog`,
-      locale: locale === 'ar' ? 'ar_EG' : 'en_US',
-      images: ['/opengraph-image.png'],
-    },
+    ...pageSocial({ locale, path: '/blog', title: t('eyebrow'), description: t('pageDescription') }),
   }
 }
 
@@ -54,8 +48,23 @@ export default async function BlogPage({ params, searchParams }: Props) {
     getPublishedPosts({ locale, page, perPage: BLOG_PAGE_SIZE }),
   ])
 
+  // Same trail as the visible breadcrumb, in structured data.
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { name: tn('home'), url: absoluteUrl(`/${locale}`) },
+      { name: t('eyebrow'), url: absoluteUrl(`/${locale}/blog`) },
+    ].map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: item.url })),
+  }
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
+      />
       <PageHeader
         eyebrow={t('eyebrow')}
         title={t('title')}

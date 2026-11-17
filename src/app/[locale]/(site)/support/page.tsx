@@ -6,6 +6,7 @@ import { Container } from '@/components/ui/Container'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { pick } from '@/lib/catalog'
 import { getCategories } from '@/lib/data'
+import { pageSocial } from '@/lib/seo'
 import { site, whatsappLink } from '@/lib/site'
 import { getSupportFaqs } from '@/lib/support/queries'
 
@@ -24,14 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       canonical: `/${locale}/support`,
       languages: { en: '/en/support', ar: '/ar/support', 'x-default': '/en/support' },
     },
-    openGraph: {
-      type: 'website',
-      title: t('title'),
-      description: t('pageDescription'),
-      url: `/${locale}/support`,
-      locale: locale === 'ar' ? 'ar_EG' : 'en_US',
-      images: ['/opengraph-image.png'],
-    },
+    ...pageSocial({ locale, path: '/support', title: t('eyebrow'), description: t('pageDescription') }),
   }
 }
 

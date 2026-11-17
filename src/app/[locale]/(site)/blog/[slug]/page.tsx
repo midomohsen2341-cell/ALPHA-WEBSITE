@@ -12,14 +12,11 @@ import { Reveal } from '@/components/ui/Reveal'
 import { Link } from '@/i18n/navigation'
 import { formatBlogDate } from '@/lib/blog/utils'
 import { getPostBySlug, getPublishedSlugs, getRelatedPosts } from '@/lib/blog/queries'
+import { absoluteUrl } from '@/lib/seo'
 
 type Props = { params: Promise<{ locale: string; slug: string }> }
 
 export const revalidate = 300
-
-function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL || 'https://alpha-eg.com').replace(/\/+$/, '')
-}
 
 export async function generateStaticParams() {
   const slugs = await getPublishedSlugs()
@@ -48,7 +45,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       locale: locale === 'ar' ? 'ar_EG' : 'en_US',
       publishedTime: post.publishedAt || undefined,
       // Only a real cover is advertised; the decorative placeholder is not a photo.
-      images: cover.placeholder ? ['/opengraph-image.png'] : [`${siteUrl()}${cover.src}`],
+      images: cover.placeholder ? ['/opengraph-image.png'] : [absoluteUrl(cover.src)],
     },
   }
 }
@@ -66,7 +63,7 @@ export default async function PostPage({ params }: Props) {
     getRelatedPosts(post.slug, post.category, locale, 3),
   ])
 
-  const postUrl = `${siteUrl()}/${locale}/blog/${post.slug}`
+  const postUrl = absoluteUrl(`/${locale}/blog/${post.slug}`)
   const cover = resolveCover(post.slug, post.coverImageUrl)
 
   const jsonLd: Record<string, unknown> = {
@@ -82,8 +79,19 @@ export default async function PostPage({ params }: Props) {
     ...(post.authorName ? { author: { '@type': 'Person', name: post.authorName } } : {}),
     ...(post.category ? { articleSection: post.category } : {}),
     ...(post.tags.length ? { keywords: post.tags.join(', ') } : {}),
-    ...(!cover.placeholder ? { image: [`${siteUrl()}${cover.src}`] } : {}),
+    ...(!cover.placeholder ? { image: [absoluteUrl(cover.src)] } : {}),
     inLanguage: locale === 'ar' ? 'ar-EG' : 'en',
+  }
+
+  // Home -> Blog -> this article, matching the visible back-link trail.
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { name: tn('home'), url: absoluteUrl(`/${locale}`) },
+      { name: t('eyebrow'), url: absoluteUrl(`/${locale}/blog`) },
+      { name: post.title, url: postUrl },
+    ].map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: item.url })),
   }
 
   return (
@@ -92,6 +100,11 @@ export default async function PostPage({ params }: Props) {
         type="application/ld+json"
         suppressHydrationWarning
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+      />
+      <script
+        type="application/ld+json"
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
       />
 
       <Container className="py-10 sm:py-14">

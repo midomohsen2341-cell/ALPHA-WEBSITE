@@ -11,7 +11,7 @@ import { cx } from '@/lib/cx'
 import { categories } from '@/data/categories'
 import { countProductsInSubcategory, getBrandItems, getCategories, getProducts } from '@/lib/data'
 import { parseProductSort, sortProducts } from '@/lib/product-order'
-import { alternatesFor } from '@/lib/seo'
+import { absoluteUrl, alternatesFor, pageSocial } from '@/lib/seo'
 
 /**
  * Products URL params (stable, URL-synced):
@@ -64,12 +64,15 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const category = rawCategory && categories.some((entry) => entry.slug === rawCategory) ? rawCategory : undefined
   const path = category ? `/products?category=${category}` : '/products'
   const entry = category ? categories.find((row) => row.slug === category) : undefined
+  const title = entry ? `${pick(entry.name, locale)} | ${t('pageTitle')}` : t('pageTitle')
+  // Each category listing describes its own category, so no two pages in the
+  // sitemap share a description.
+  const description = entry ? pick(entry.summary, locale) : t('pageDescription')
   return {
-    title: entry ? `${pick(entry.name, locale)} | ${t('pageTitle')}` : t('pageTitle'),
-    // Each category listing describes its own category, so no two pages in the
-    // sitemap share a description.
-    description: entry ? pick(entry.summary, locale) : t('pageDescription'),
+    title,
+    description,
     alternates: alternatesFor(locale, path),
+    ...pageSocial({ locale, path, title, description }),
   }
 }
 
@@ -170,8 +173,25 @@ export default async function ProductsPage({ params, searchParams }: Props) {
 
   const hasFilters = !!(sp.q || sp.category || sp.brand || sp.priceMin || sp.priceMax || sp.rating || activeSubcategory)
 
+  // BreadcrumbList for the index itself: the visible PageHeader breadcrumb and
+  // the structured data must describe the same trail, with absolute URLs from
+  // the one origin helper in src/lib/seo.ts.
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { name: tn('home'), url: absoluteUrl(`/${locale}`) },
+      { name: t('pageTitle'), url: absoluteUrl(`/${locale}/products`) },
+    ].map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: item.url })),
+  }
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
+      />
       <PageHeader
         eyebrow={t('eyebrow')}
         title={t('pageTitle')}

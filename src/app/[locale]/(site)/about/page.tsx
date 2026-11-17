@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
+import { pageSocial } from '@/lib/seo'
 import { StatCounter } from '@/components/about/StatCounter'
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { Container } from '@/components/ui/Container'
@@ -38,14 +39,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       canonical: `/${locale}/about`,
       languages: { en: '/en/about', ar: '/ar/about', 'x-default': '/en/about' },
     },
-    openGraph: {
-      type: 'website',
-      title: t('title'),
-      description: t('pageDescription'),
-      url: `/${locale}/about`,
-      locale: locale === 'ar' ? 'ar_EG' : 'en_US',
-      images: ['/opengraph-image.png'],
-    },
+    // The card carries the same title as the document (the hero headline lives
+    // in the page body and is not a page title).
+    ...pageSocial({ locale, path: '/about', title: t('eyebrow'), description: t('pageDescription') }),
   }
 }
 

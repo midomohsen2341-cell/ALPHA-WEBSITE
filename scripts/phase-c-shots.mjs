@@ -36,6 +36,24 @@ const ROUTES = {
     { label: 'products-hearts-saved', path: '/products' },
   ],
   c3: [{ label: 'offers', path: '/offers' }],
+  // Every public page type, for the C9 final sweep and contact sheet.
+  all: [
+    { label: 'home', path: '/' },
+    { label: 'products', path: '/products' },
+    { label: 'product', path: '/products/ups-1500va' },
+    { label: 'categories', path: '/categories' },
+    { label: 'blog', path: '/blog' },
+    { label: 'post', path: '/blog/poe-or-wifi-cameras' },
+    { label: 'offers', path: '/offers' },
+    { label: 'downloads', path: '/downloads' },
+    { label: 'about', path: '/about' },
+    { label: 'support', path: '/support' },
+    { label: 'contact', path: '/contact' },
+    { label: 'wishlist', path: '/wishlist' },
+    { label: 'cart', path: '/cart' },
+    { label: 'checkout', path: '/checkout' },
+    { label: 'legal-privacy', path: '/privacy-policy' },
+  ],
 }
 
 /** Saved products injected before first paint, for the populated wishlist shots. */
@@ -113,7 +131,19 @@ for (const locale of ['en', 'ar']) {
         page.on('pageerror', (error) => predictable.push({ label, text: `pageerror: ${error.message}` }))
 
         const predictable = []
-        const response = await page.goto(`${BASE}/${locale}${route.path}`, { waitUntil: 'networkidle' })
+        // `networkidle` waits for total silence; a page with one long-lived
+        // request (or a slow font) never reports it and the sweep dies after 30s.
+        // `load` plus a short settle is enough for a screenshot, and a failing
+        // page is recorded and skipped instead of aborting the whole run.
+        let response = null
+        try {
+          response = await page.goto(`${BASE}/${locale}${route.path}`, { waitUntil: 'load', timeout: 20000 })
+          await page.waitForTimeout(700)
+        } catch (error) {
+          problems.push(`${label}: navigation — ${String(error.message ?? error).split('\n')[0]}`)
+          await page.close()
+          continue
+        }
         const status = response?.status() ?? 0
         if (status !== 200) problems.push(`${label}: HTTP ${status}`)
 

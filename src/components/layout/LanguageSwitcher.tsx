@@ -26,7 +26,14 @@ export function LanguageSwitcher({ onSwitch }: { onSwitch?: () => void }) {
       aria-label={label}
       onClick={() => {
         onSwitch?.()
-        startTransition(() => router.replace(pathname, { locale: nextLocale }))
+        // `usePathname()` from the i18n router drops the query string, so
+        // switching language on a filtered listing (/products?category=networks)
+        // used to land on the unfiltered page. The query is read from the
+        // location at click time instead of `useSearchParams()`: the switcher
+        // sits in the header on every page, and that hook would opt the whole
+        // tree out of static rendering without a Suspense boundary.
+        const query = typeof window === 'undefined' ? '' : window.location.search
+        startTransition(() => router.replace(`${pathname}${query}`, { locale: nextLocale }))
       }}
       className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-2 text-xs font-semibold text-ink-soft transition hover:border-brand/30 hover:text-brand disabled:opacity-60 sm:px-3"
     >

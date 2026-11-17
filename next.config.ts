@@ -47,8 +47,10 @@ const CSP_REPORT_ONLY = [
   "form-action 'self' https://accept.paymob.com https://*.paymob.com",
   "base-uri 'self'",
   "object-src 'none'",
+  // No `upgrade-insecure-requests` here: browsers ignore (and log) that
+  // directive when the policy is report-only, which filled the console on every
+  // page. It belongs in the enforced policy, added at the same time as the rest.
   "frame-ancestors 'none'",
-  'upgrade-insecure-requests',
 ].join('; ')
 
 const securityHeaders = [

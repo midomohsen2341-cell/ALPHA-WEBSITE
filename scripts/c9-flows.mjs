@@ -53,16 +53,20 @@ if (await saveButton.count()) {
 }
 
 // 2. FAQ accordion opens from the keyboard.
+// The FAQ is a native <details>/<summary> list inside <main>, so Enter/Space on
+// the focused summary is the browser's own disclosure behaviour. The selector is
+// scoped to <main>: the header also has an aria-expanded button (the menu), and
+// the earlier version measured that one instead of the FAQ.
 await page.goto(`${BASE}/en/support`, { waitUntil: 'networkidle' })
-const faqTrigger = page.locator('button[aria-expanded]').first()
-if (await faqTrigger.count()) {
-  await faqTrigger.focus()
+const faqSummary = page.locator('main details summary').first()
+if (await faqSummary.count()) {
+  await faqSummary.focus()
   await page.keyboard.press('Enter')
   await page.waitForTimeout(300)
-  const expanded = await faqTrigger.getAttribute('aria-expanded')
-  record('faq.keyboard', expanded === 'true', `aria-expanded=${expanded}`)
+  const open = await page.locator('main details').first().evaluate((node) => node.hasAttribute('open'))
+  record('faq.keyboard', open, `details[open]=${open}`)
 } else {
-  record('faq.keyboard', false, 'no accordion trigger with aria-expanded on /en/support')
+  record('faq.keyboard', false, 'no <details> summary inside main on /en/support')
 }
 
 // 3. WhatsApp links carry the business number.
@@ -89,14 +93,19 @@ if (await addToCart.count()) {
 }
 
 // 5. Language switch keeps the path.
+// The switcher is a button (`lang="ar"`, aria-label `العربية`) that swaps the
+// locale prefix with the router and keeps the current path, so the earlier
+// `a[hreflang]` selector could never match.
 await page.goto(`${BASE}/en/products?category=networks`, { waitUntil: 'networkidle' })
-const toArabic = page.locator('a[hreflang="ar"], a[href*="/ar/products"]').first()
+const toArabic = page.locator('button[lang="ar"]').first()
 if (await toArabic.count()) {
   await toArabic.click()
+  await page.waitForURL(/\/ar\/products/, { timeout: 8000 }).catch(() => {})
   await page.waitForLoadState('networkidle')
-  record('locale.switch', page.url().includes('/ar/products'), `url=${page.url()}`)
+  const keptPath = page.url().includes('/ar/products') && page.url().includes('category=networks')
+  record('locale.switch', keptPath, `url=${page.url()}`)
 } else {
-  record('locale.switch', false, 'no Arabic switch link found')
+  record('locale.switch', false, 'no language switch button (lang="ar") found')
 }
 
 // 6. Theme persists without a flash: set dark, reload, check the attribute

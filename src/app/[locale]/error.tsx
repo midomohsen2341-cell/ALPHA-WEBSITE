@@ -5,15 +5,19 @@ import { useEffect } from 'react'
 import { useTranslations } from 'next-intl'
 import { Container } from '@/components/ui/Container'
 import { Link } from '@/i18n/navigation'
+import { whatsappLink } from '@/lib/site'
 
 /**
  * Locale-level error boundary. Shows a localized recovery screen instead of the
  * framework's default overlay, keeps the message honest ("we could not load this
- * page") and offers a retry plus a way back home. The underlying error is logged
- * server-side by Next.js; nothing sensitive is rendered.
+ * page") and offers a retry plus three ways on: home, the catalogue and
+ * WhatsApp (the number comes from `site`, the same source the FAB uses). The
+ * underlying error is logged for the server; no message, digest or stack is
+ * rendered to the visitor.
  */
 export default function LocaleError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const t = useTranslations('errorPage')
+  const tn = useTranslations('nav')
 
   useEffect(() => {
     console.error('[error-boundary]', error.message)
@@ -40,6 +44,20 @@ export default function LocaleError({ error, reset }: { error: Error & { digest?
           >
             {t('home')}
           </Link>
+          <Link
+            href="/products"
+            className="inline-flex items-center rounded-full border border-line px-5 py-3 text-sm font-semibold text-ink transition hover:border-brand/30 hover:text-brand"
+          >
+            {tn('products')}
+          </Link>
+          <a
+            href={whatsappLink()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center rounded-full border border-whatsapp px-5 py-3 text-sm font-semibold text-whatsapp transition hover:bg-whatsapp hover:text-white"
+          >
+            WhatsApp
+          </a>
         </div>
       </div>
     </Container>

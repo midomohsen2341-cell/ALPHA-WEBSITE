@@ -1,3 +1,5 @@
+import { site } from '@/lib/site'
+
 /**
  * One place that answers "what is this site's absolute origin?", so canonical,
  * hreflang, Open Graph, JSON-LD and robots.txt can never disagree.
@@ -39,6 +41,42 @@ export function alternatesFor(locale: string, path = ''): Alternates {
       en: `/en${clean}`,
       ar: `/ar${clean}`,
       'x-default': `/en${clean}`,
+    },
+  }
+}
+
+/**
+ * Open Graph + Twitter card for one page.
+ *
+ * Declaring `openGraph` in a page replaces whatever the layout set, so a page
+ * that only supplied a title/description used to inherit the site-wide card and
+ * every such page shared the same og:title. This helper keeps the card in step
+ * with the visible title, with absolute URLs and a branded image fallback.
+ */
+export function pageSocial(args: {
+  locale: string
+  /** Locale-relative path, including any query string (`/products?category=ups`). */
+  path: string
+  title: string
+  description: string
+  type?: 'website' | 'article'
+}): { openGraph: Record<string, unknown>; twitter: Record<string, unknown> } {
+  const url = absoluteUrl(`/${args.locale}${args.path}`)
+  return {
+    openGraph: {
+      type: args.type ?? 'website',
+      title: args.title,
+      description: args.description,
+      url,
+      siteName: site.name.en,
+      locale: args.locale === 'ar' ? 'ar_EG' : 'en_US',
+      images: [{ url: absoluteUrl('/opengraph-image.png'), width: 1200, height: 630, alt: site.name.en }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: args.title,
+      description: args.description,
+      images: [absoluteUrl('/opengraph-image.png')],
     },
   }
 }
