@@ -1,11 +1,13 @@
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
+import { headers } from 'next/headers'
+import { notFound, redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import { ShieldAlert } from 'lucide-react'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { Container } from '@/components/ui/Container'
 import { Link } from '@/i18n/navigation'
 import { can, getAdminAccess } from '@/lib/admin/auth'
+import { adminSurfaceAllowed } from '@/lib/admin/surface'
 
 /**
  * Admin chrome and the first authorization gate.
@@ -27,6 +29,12 @@ export default async function AdminLayout({
   children: React.ReactNode
   params: Promise<{ locale: string }>
 }) {
+  // Defence in depth: `src/proxy.ts` already answers 404 for these paths on the
+  // storefront deployment. Re-check here so a missing matcher, a direct RSC
+  // request or an edge bypass can never render the dashboard on the public site.
+  const host = (await headers()).get('host')
+  if (!adminSurfaceAllowed(host)) notFound()
+
   const { locale } = await params
   const t = await getTranslations('admin')
   const access = await getAdminAccess()

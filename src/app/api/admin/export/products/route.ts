@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { toCsv } from '@/lib/admin/csv'
 import { PRODUCT_STATUSES } from '@/lib/admin/queries'
 import { planCategoryFilter, type CategoryNode } from '@/lib/admin/category-filter'
+import { adminSurfaceAllowed } from '@/lib/admin/surface'
 import {
   PRODUCT_EXPORT_HEADER,
   PRODUCT_EXPORT_MAX_ROWS,
@@ -23,6 +24,12 @@ export const dynamic = 'force-dynamic'
  * products filed under its subcategories, a subcategory matches itself only.
  */
 export async function GET(request: Request) {
+  // On the storefront origin this export does not exist: 404, not 401, so the
+  // endpoint never reveals itself to unauthenticated probes.
+  if (!adminSurfaceAllowed(request.headers.get('host'))) {
+    return new NextResponse(null, { status: 404 })
+  }
+
   const auth = await authorize()
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.error === 'anonymous' ? 401 : 403 })

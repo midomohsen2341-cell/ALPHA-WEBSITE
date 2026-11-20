@@ -3,6 +3,7 @@ import { authorize } from '@/lib/admin/auth'
 import { createClient } from '@/lib/supabase/server'
 import { toCsv } from '@/lib/admin/csv'
 import { ORDER_STATUSES, PAYMENT_STATUSES } from '@/lib/admin/queries'
+import { adminSurfaceAllowed } from '@/lib/admin/surface'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,6 +14,12 @@ const MAX_ROWS = 5000
  * that lets staff read orders in the dashboard applies here too.
  */
 export async function GET(request: Request) {
+  // On the storefront origin this export does not exist: 404, not 401, so the
+  // endpoint never reveals itself to unauthenticated probes.
+  if (!adminSurfaceAllowed(request.headers.get('host'))) {
+    return new NextResponse(null, { status: 404 })
+  }
+
   const auth = await authorize()
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.error === 'anonymous' ? 401 : 403 })
