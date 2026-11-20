@@ -1,8 +1,11 @@
 # Restricting the admin surface on Vercel
 
-Research only: nothing in this document has been applied to the Vercel account,
-and no code was changed for it. Every claim about Vercel is followed by the doc
-it came from; where the docs do not say, that is stated instead of guessed.
+Research and runbook: **nothing in this document has been applied to the Vercel
+account.** The only implemented parts are the code-level guard documented in §7
+(fail-closed host pin, no-index headers) and the `dev:admin` script; every
+hosting step below still has to be clicked through by the owner. Every claim
+about Vercel is followed by the doc it came from; where the docs do not say,
+that is stated instead of guessed.
 
 The app already has a code-level guard that is independent of hosting:
 `src/lib/admin/surface.ts` reads `APP_SURFACE` (and optional `ADMIN_HOST`) per
@@ -213,23 +216,93 @@ Names used below: project **`alpha-eg-admin`**, domain
    push by default, which costs two builds per commit but keeps the admin shell
    and the database writes on the same commit.
 
+   This switch is **not** the one that controls preview builds of the admin
+   project: it only skips projects a commit did not affect, and Vercel's
+   unaffected-project detection is documented for monorepos. With two projects
+   on the same root directory there is nothing for it to detect. The setting
+   that can refuse previews is the **Ignored Build Step** in Step 3b — the two
+   do not conflict, they answer different questions.
+
 ### Step 3 — Environment variables
 
 **Settings → Environment Variables** (<https://vercel.com/d/…/settings/environment-variables>)
 → **Add New** (or **Import .env**) once per variable. Mark every secret with the
-**Sensitive** toggle. Scope: **Production** for all of them; **Preview** too if
-you want preview admin builds to work, **Development** only locally.
+**Sensitive** toggle. Scope: **Production only** for every value in the table
+below except the two public Supabase values, which may also be Preview. In
+Vercel's UI the column is **Environments**, and a variable scoped to Production
+is applied to the next Production deployment only — not to preview deployments
+(<https://vercel.com/docs/environment-variables>).
 
 | Key | Value | Environments | Why |
 | --- | --- | --- | --- |
-| `APP_SURFACE` | `admin` | Production, Preview, Development | The surface guard: turns `/admin` and `/api/admin/*` on for this deployment |
-| `ADMIN_HOST` | `admin.alpha-eg.com` | Production, Preview | Extra pin: admin answers only on that hostname. Bare host — no `https://`, no path, no port (the code strips them, but keep it clean) |
-| `NEXT_PUBLIC_SITE_URL` | `https://admin.alpha-eg.com` | Production | Build-time: canonical URLs and the post-login redirect target |
-| `NEXT_PUBLIC_SUPABASE_URL` | same as storefront | Production, Preview | Public value |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | same as storefront | Production, Preview | Public value |
-| `SUPABASE_SERVICE_ROLE_KEY` | same as storefront | Production | Admin reads/writes and exports bypass RLS. Acceptable **only because** this project is protected in Step 4 — never add it to the storefront's Preview environment |
-| `ORDER_TOKEN_SECRET` | **same as storefront** | Production | Verifies the order links customers were given; a different value 404s every one |
-| `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ORDER_EMAIL` | same as storefront | Production | Status emails sent from admin actions. Note these link to `NEXT_PUBLIC_SITE_URL`, i.e. the admin domain behind Vercel Authentication — fine for owner alerts, but customer-facing mail (order confirmation) is sent by the storefront's webhook and must keep pointing there |
+| `APP_SURFACE` | `admin` | **Production only** | The surface guard: turns `/admin` and `/api/admin/*` on for this deployment |
+| `ADMIN_HOST` | `admin.alpha-eg.com` | **Production only** | The pin: admin answers only on that hostname, and a production deployment without it fails closed (404 everywhere on the surface). Bare host — no `https://`, no path, no port (the code strips them, but keep it clean) |
+| `NEXT_PUBLIC_SITE_URL` | `https://admin.alpha-eg.com` | **Production only** | Build-time: canonical URLs and the post-login redirect target |
+| `NEXT_PUBLIC_SUPABASE_URL` | same as storefront | Production, Preview | Public value, not a secret |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | same as storefront | Production, Preview | Public value, not a secret |
+| `SUPABASE_SERVICE_ROLE_KEY` | same as storefront | **Production only** | Admin reads/writes and exports bypass RLS. Acceptable **only because** this project is protected in Step 4 — never add it to the storefront's Preview environment |
+| `ORDER_TOKEN_SECRET` | **same as storefront** | **Production only** | Verifies the order links customers were given; a different value 404s every one |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ORDER_EMAIL` | same as storefront | **Production only** | Status emails sent from admin actions. Note these link to `NEXT_PUBLIC_SITE_URL`, i.e. the admin domain behind Vercel Authentication — fine for owner alerts, but customer-facing mail (order confirmation) is sent by the storefront's webhook and must keep pointing there |
+
+**Why Production only, and what a Preview of this project therefore is.** A
+preview URL is reachable by anyone who has the link (and is pasted into pull
+requests), so a production service-role key or order secret there is a key
+handed to whoever sees a URL. With the scopes above, a Preview deployment of
+the admin project has **no `APP_SURFACE`**: it builds and runs as the
+**storefront**, whose admin paths answer 404 by design, and it has no key that
+could write to production data. That is the intended state — an admin Preview
+is not a working dashboard, it is a closed shop. If you ever *do* want a
+working admin preview, that is a deliberate change: a separate Supabase project
+and separate secrets, never the production ones.
+
+Because `NEXT_PUBLIC_*` is inlined at build time, changing one of those values
+requires a new deployment (Deployments → **Redeploy**).
+
+### Step 3b — Stop the admin project from building previews (recommended)
+
+1. **Settings → Build and Deployment**
+   (<https://vercel.com/d/…/settings/build-and-deployment>), scroll to
+   **Ignored Build Step**.
+2. Select **Only build production** → **Save**.
+3. Optionally confirm the flip: push a commit to a non-production branch and
+   watch the admin project's deployment end as **Canceled** instead of
+   **Ready**.
+
+What the docs say, verbatim from
+<https://vercel.com/docs/project-configuration/project-settings#ignored-build-step>
+(page dated 2026-09-21):
+
+- The behaviour list includes *"**Only build production**: When the `VERCEL_ENV`
+  is production, a new build will be issued"*.
+- The command runs in the Root Directory and can read the system environment
+  variables available at build time (`VERCEL_ENV` is one of them).
+- Exit codes: *"If the command exits with code `1`, the build continues as
+  normal"*, *"If the command exits with code `0`, the build is immediately
+  aborted, and the deployment state is set to `CANCELED`"*.
+- Cost: *"Canceled builds are counted as full deployments as they execute a
+  build command in the build step"* and they *"still count towards your
+  deployment quotas and concurrent build slots"*. The doc points at **Skip
+  deployment** for monorepos as the cheaper option because it does not occupy a
+  slot.
+
+**Where this meets Step 2.3 ("leave Skip deployment off").** No conflict, and
+neither setting undoes the other:
+
+| Setting | Question it answers | Effect here |
+| --- | --- | --- |
+| **Skip deployment** (Root Directory section) | "Did this commit touch this project?" | Documented for monorepos; two projects on the same root directory have no unaffected-project detection to lean on, so leaving it **off** keeps the admin deployment following `master` |
+| **Ignored Build Step → Only build production** | "Should this project build for this environment at all?" | Previews are refused; every push to `master` still builds a Production deployment |
+
+So `master` still produces a production build of the admin project on every
+push (the admin shell and the database stay on the same commit as the
+storefront), while a pull request no longer creates a public preview of the
+backoffice. Two caveats from the same doc: canceled builds still occupy a
+concurrent build slot, and when you press **Redeploy** you must leave *Use
+project's Ignore Build Step* **checked** (unchecking it builds regardless).
+
+Leave previews **on** only if you actually review them. The guard already
+closes the dashboard there (no `APP_SURFACE` in Preview, Step 3), so the cost is
+build slots, not exposure.
 
 Leave `PAYMOB_*` **out** of the admin project: it never creates a payment
 intent, and fewer live secrets in a second project is the point. After adding or
@@ -291,6 +364,8 @@ unchanged by this project.
 | `https://admin.alpha-eg.com/en` | Storefront renders (this project serves the whole app); it is still behind Vercel Authentication |
 | `https://alpha-eg.com/en/admin` | **404** |
 | `https://alpha-eg.com/api/admin/export/orders` | **404** |
+| Any **preview URL** of the admin project (if previews are still built) | **No admin page**: `/en/admin` and `/api/admin/*` answer **404**, because `APP_SURFACE` is scoped to Production only (Step 3) — nothing to sign in to, nothing to enumerate |
+| The admin project's **Environment Variables** page | `APP_SURFACE` and `ADMIN_HOST` show **Production** in the *Environments* column and nothing else; the same is true for `SUPABASE_SERVICE_ROLE_KEY`, `ORDER_TOKEN_SECRET` and `NEXT_PUBLIC_SITE_URL` |
 | The admin project's `*.vercel.app` URL | Blocked by Deployment Protection; with protection off it would 404 the admin paths because of `ADMIN_HOST` |
 | Response headers on the admin domain | `X-Frame-Options: DENY`, `nosniff`, the report-only CSP — from `next.config.ts`, unchanged |
 
@@ -395,6 +470,45 @@ the cost of no dashboard view.
 (a customer probing the dashboard, or a staff password used without the second
 factor) — while refused logins stay in the platform log.
 
+## 7. The guard's final behaviour (implemented)
+
+`src/lib/admin/surface.ts` decides, per request; `src/proxy.ts` answers the
+404, and the admin layout and both `/api/admin/export/*` handlers re-check the
+same function themselves.
+
+| `APP_SURFACE` | `NODE_ENV` | `ADMIN_HOST` | Request `Host` | Admin pages and `/api/admin/*` |
+| --- | --- | --- | --- | --- |
+| unset (or anything but `admin`) | any | any | any | **404** — the storefront |
+| `admin` | `production` | **unset** | any | **404** — a production deployment with no pin fails closed |
+| `admin` | `production` | `admin.alpha-eg.com` | `admin.alpha-eg.com` (any port) | served → then app login, staff role and aal2 |
+| `admin` | `production` | `admin.alpha-eg.com` | anything else, including `*.vercel.app`, or no `Host` | **404** |
+| `admin` | `development` / `test` | unset | any, including `localhost:4888` | served — local development |
+| `admin` | `development` / `test` | set | the pinned host | served on the pinned host only, 404 elsewhere |
+
+Defence in depth, because a matcher or an edge change must not be the boundary:
+each export route calls `adminSurfaceAllowed(request.headers.get('host'))`, so
+`/api/admin/*` answers 404 on the storefront even if the proxy stops seeing it,
+and the admin layout calls it before rendering a single byte.
+
+On the admin deployment every response additionally carries
+`X-Robots-Tag: noindex, nofollow`; admin paths add `Cache-Control: no-store`;
+`robots.txt` is `Disallow: /` with no sitemap advertised; and the sitemap is
+empty. The storefront's robots, sitemap and headers are untouched.
+
+### Local ports are not a security boundary
+
+`npm run dev` on **4887** and `npm run dev:admin` on **4888** listen on the same
+host and differ only by port. That is a convenience for switching surfaces, not
+protection: whoever can reach 4888 reaches the dashboard login. The 404 on 4887
+comes from `APP_SURFACE` being unset in that process and nothing else.
+
+**Decision (owner, fixed):** `admin.alpha-eg.com` serves the **whole storefront
+application**, not only the dashboard, and sits behind **Vercel Authentication
+with scope All Deployments**. The separation is therefore: a separate project,
+a separate domain, Deployment Protection, and the app's own login with staff
+role plus aal2 MFA. IP-based separation is explicitly **not** a requirement — it
+is also not available on Pro, since Trusted IPs are Enterprise-only (§2).
+
 ## Sources
 
 - Projects, multiple projects per repository, per-project domains and env:
@@ -432,5 +546,14 @@ factor) — while refused logins stay in the platform log.
   <https://vercel.com/docs/deployment-protection>
 - Environment variables UI, per-environment scoping and the Sensitive toggle:
   <https://vercel.com/docs/environment-variables/managing-environment-variables>
+- Environment variable scopes (a Production-scoped variable applies to the next
+  Production deployment, Preview to preview deployments):
+  <https://vercel.com/docs/environment-variables>
+- Ignored Build Step: behaviours including *Only build production*, exit-code
+  semantics, canceled builds counting towards quotas and build slots:
+  <https://vercel.com/docs/project-configuration/project-settings#ignored-build-step>
+- Skip deployment (monorepo unaffected projects) vs Ignored Build Step:
+  <https://vercel.com/docs/builds/configure-a-build#skipping-unaffected-projects>
+  and <https://vercel.com/docs/monorepos#skipping-unaffected-projects>
 - First deployment uses the Production environment variables:
   <https://vercel.com/docs/deployments/environments>
