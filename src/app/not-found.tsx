@@ -1,35 +1,23 @@
-import type { Metadata } from 'next'
 import Link from 'next/link'
-import { siteBaseUrl } from '@/lib/seo'
 
 /**
- * Root fallback for a URL that matches no route at all (for example
- * `/products/unknown` without a locale segment, or a crawler hitting a stale
- * `/old-page`).
+ * Root fallback for a URL that matches no route at all.
  *
- * It exists for two reasons:
+ * `src/proxy.ts` prefixes locale-less paths with `/en`, so the URLs that land
+ * here are the ones it deliberately skips: anything containing a dot (a stale
+ * `/old-page.html`, a crawler probing `/sitemap.xml.bak`), `/api/*` and
+ * `/auth/*`. Those get this bilingual 404 instead of Next's bare default.
  *
- * 1. `metadataBase` — the synthetic 404 document Next generates when no root
- *    layout declares metadata resolved `openGraph.images` against
- *    `http://localhost:0`. Declaring the origin here in the same single helper
- *    the rest of the app uses removes that build warning, and the 404 keeps
- *    absolute URLs like every other document.
- * 2. It is `noindex, follow`: a 404 has no SEO value, but the links it offers
- *    should still be followed.
+ * No `metadata` export on purpose. Next ignores `not-found` metadata for
+ * request-time 404s — measured: `/api/nope` and `/old-page.html` serve the
+ * site-wide title, description and card from `[locale]/layout.tsx`, not
+ * anything declared here — so a block of `metadataBase`/Open Graph/Twitter in
+ * this file would be dead code that only looks like it works.
  *
  * Everything below is inline and self-contained because this tree sits outside
  * `[locale]/layout.tsx`: no intl provider, no Tailwind layer, so the copy is
  * bilingual in one block rather than locale-switched.
  */
-export const metadata: Metadata = {
-  metadataBase: new URL(siteBaseUrl()),
-  title: 'Page not found | Alpha Solutions',
-  description: 'The page you are looking for has moved or never existed.',
-  robots: { index: false, follow: true },
-  openGraph: { images: [{ url: '/opengraph-image.png', width: 1200, height: 630 }] },
-  twitter: { card: 'summary_large_image', images: ['/opengraph-image.png'] },
-}
-
 export default function RootNotFound() {
   return (
     <main

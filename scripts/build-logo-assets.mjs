@@ -684,7 +684,12 @@ async function main() {
     ])
     .png({ compressionLevel: 9 })
     .toBuffer()
-  const ogPath = path.join(OUT_APP, 'opengraph-image.png')
+  // Written to `public/`, not `src/app/`: as a file convention at the app root
+  // this image is resolved for every prerendered route, and the root segment has
+  // no `metadataBase` (there is no `app/layout.tsx` — `[locale]/layout.tsx` is
+  // the root layout), which made Next warn on each build. Served from the same
+  // `/opengraph-image.png` URL, referenced explicitly from route metadata.
+  const ogPath = path.join(OUT_PUBLIC, 'opengraph-image.png')
   created.push({ label: 'opengraph-image.png', file: ogPath, bytes: writeFile(ogPath, ogPng), width: ogW, height: ogH })
 
   /* ---- audit ---- */
