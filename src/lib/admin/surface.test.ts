@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  adminHost,
-  adminSurfaceAllowed,
-  appSurface,
-  isAdminPath,
-  requestHost,
-} from '@/lib/admin/surface'
+import { adminHost, adminSurfaceAllowed, appSurface, isAdminPath, requestHost } from '@/lib/admin/surface'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -64,24 +58,55 @@ describe('requestHost', () => {
 })
 
 describe('adminSurfaceAllowed', () => {
-  it('is false on the public deployment whatever the host', () => {
+  it('is false on the public deployment whatever the host and environment', () => {
     vi.stubEnv('APP_SURFACE', '')
     vi.stubEnv('ADMIN_HOST', '')
-    expect(adminSurfaceAllowed('localhost:4887')).toBe(false)
-    expect(adminSurfaceAllowed('admin.example.com')).toBe(false)
+    expect(adminSurfaceAllowed('localhost:4887', 'production')).toBe(false)
+    expect(adminSurfaceAllowed('admin.example.com', 'development')).toBe(false)
   })
 
-  it('is true on the admin deployment', () => {
+  it('fails closed in production when ADMIN_HOST is unset', () => {
     vi.stubEnv('APP_SURFACE', 'admin')
     vi.stubEnv('ADMIN_HOST', '')
-    expect(adminSurfaceAllowed('localhost:4887')).toBe(true)
+    expect(adminSurfaceAllowed('admin.example.com', 'production')).toBe(false)
+    expect(adminSurfaceAllowed('alpha-eg-admin-abc.vercel.app', 'production')).toBe(false)
+    expect(adminSurfaceAllowed('localhost:4888', 'production')).toBe(false)
+    expect(adminSurfaceAllowed(null, 'production')).toBe(false)
   })
 
-  it('pins to ADMIN_HOST when it is set', () => {
+  it('serves the pinned host in production', () => {
     vi.stubEnv('APP_SURFACE', 'admin')
     vi.stubEnv('ADMIN_HOST', 'admin.example.com')
-    expect(adminSurfaceAllowed('admin.example.com:443')).toBe(true)
-    expect(adminSurfaceAllowed('www.example.com')).toBe(false)
-    expect(adminSurfaceAllowed(null)).toBe(false)
+    expect(adminSurfaceAllowed('admin.example.com', 'production')).toBe(true)
+    expect(adminSurfaceAllowed('admin.example.com:443', 'production')).toBe(true)
+  })
+
+  it('refuses every other host in production, pinned or not', () => {
+    vi.stubEnv('APP_SURFACE', 'admin')
+    vi.stubEnv('ADMIN_HOST', 'admin.example.com')
+    expect(adminSurfaceAllowed('www.example.com', 'production')).toBe(false)
+    expect(adminSurfaceAllowed('alpha-eg-admin-abc.vercel.app', 'production')).toBe(false)
+    expect(adminSurfaceAllowed(null, 'production')).toBe(false)
+  })
+
+  it('allows any host outside production when no pin is set (localhost)', () => {
+    vi.stubEnv('APP_SURFACE', 'admin')
+    vi.stubEnv('ADMIN_HOST', '')
+    expect(adminSurfaceAllowed('localhost:4888', 'development')).toBe(true)
+    expect(adminSurfaceAllowed('127.0.0.1:4888', 'test')).toBe(true)
+    expect(adminSurfaceAllowed(null, 'development')).toBe(true)
+  })
+
+  it('still pins outside production when ADMIN_HOST is set', () => {
+    vi.stubEnv('APP_SURFACE', 'admin')
+    vi.stubEnv('ADMIN_HOST', 'admin.example.com')
+    expect(adminSurfaceAllowed('localhost:4888', 'development')).toBe(false)
+  })
+
+  it('reads NODE_ENV when no environment is passed', () => {
+    vi.stubEnv('APP_SURFACE', 'admin')
+    vi.stubEnv('ADMIN_HOST', '')
+    vi.stubEnv('NODE_ENV', 'production')
+    expect(adminSurfaceAllowed('localhost:4888')).toBe(false)
   })
 })

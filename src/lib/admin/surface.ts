@@ -6,9 +6,11 @@
  * variable unset, so every admin URL there answers 404 like a URL that never
  * existed — no redirect, no login prompt, nothing that advertises the dashboard.
  *
- * `ADMIN_HOST` is an extra pin: when it is set, the admin surface answers only
- * to that hostname. It is optional because `APP_SURFACE=admin` is already the
- * explicit opt-in.
+ * `ADMIN_HOST` is the pin: when it is set, the admin surface answers only to
+ * that hostname. Without it the surface answers on whatever host reaches the
+ * port, which is fine on a developer machine and dangerous in production, so a
+ * production deployment without `ADMIN_HOST` fails closed (404 everywhere on
+ * the admin surface) instead of staying open.
  *
  * Both values are read at request time and are deliberately *not* `NEXT_PUBLIC_`
  * variables, so one build can be served by either deployment.
@@ -47,10 +49,18 @@ export function requestHost(hostHeader: string | null): string | null {
 /**
  * Whether admin surfaces may be served for this request. Everything except the
  * admin deployment gets `false`, which callers turn into a plain 404.
+ *
+ * Fail-closed rule: on the admin deployment a missing `ADMIN_HOST` is only
+ * tolerated outside production. In production the hostname must be named, so a
+ * forgotten variable hides the dashboard instead of publishing it on every
+ * hostname and generated URL that reaches the deployment.
  */
-export function adminSurfaceAllowed(hostHeader: string | null): boolean {
+export function adminSurfaceAllowed(
+  hostHeader: string | null,
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): boolean {
   if (appSurface() !== 'admin') return false
   const expected = adminHost()
-  if (!expected) return true
-  return requestHost(hostHeader) === expected
+  if (expected) return requestHost(hostHeader) === expected
+  return nodeEnv !== 'production'
 }
