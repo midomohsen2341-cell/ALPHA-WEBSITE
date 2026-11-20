@@ -151,6 +151,156 @@ means Enterprise.
 
 ---
 
+## 5. Step-by-step: create the admin project
+
+Click-by-click for the recommendation above. **Documentation only — none of it
+has been performed, no deploy is triggered by reading it.** Labels are the
+dashboard ones described in the Vercel docs listed at the end; Vercel renames UI
+items occasionally, so if a label is missing, the linked doc is authoritative.
+
+### Before you start (have these ready)
+
+- Vercel **Pro** team with the storefront project already imported.
+- GitHub access to `midomohsen2341-cell/ALPHA-WEBSITE`; production branch is
+  **`master`** in this repo.
+- DNS access for `alpha-eg.com` (add one `CNAME` record).
+- The Supabase project URL, anon key and service-role key.
+- One `ORDER_TOKEN_SECRET` value, **identical to the storefront's** (the admin
+  opens order links the storefront signed; a different secret breaks every one
+  of them).
+
+Names used below: project **`alpha-eg-admin`**, domain
+**`admin.alpha-eg.com`**.
+
+### Step 1 — Import the repository as a second project
+
+1. Open <https://vercel.com/dashboard> and select the team.
+2. Top right, **Add New…** → **Project**.
+3. Under **Import Git Repository**, find `ALPHA-WEBSITE` → **Import**.
+   If the repo is not listed: **Adjust GitHub App Permissions** (or *Configure
+   GitHub App*), grant the repository, come back and refresh.
+4. On the **Configure Project** screen:
+   - **Project Name**: `alpha-eg-admin`
+   - **Framework Preset**: should auto-detect **Next.js** — leave it.
+   - **Root Directory**: leave the default `./` (the app is the repository
+     root). Only press **Edit** if a subdirectory was detected.
+   - **Build and Output Settings**: leave every override **off**. The Next.js
+     preset supplies `next build` and the output directory; `vercel.json`
+     already pins the function region.
+   - **Environment Variables**: expand it and add the variables from Step 3
+     now. The **first deployment builds with the Production environment
+     variables**, and `NEXT_PUBLIC_*` is inlined at build time, so a variable
+     added afterwards needs a redeploy.
+5. Click **Deploy** and wait for the first deployment.
+
+> What this creates immediately: a public `alpha-eg-admin-*.vercel.app` URL.
+> It is not protected yet. Do Step 4 **before** adding the domain in Step 5, so
+> `admin.alpha-eg.com` is never reachable unprotected.
+
+### Step 2 — Project settings
+
+1. **Settings → Build and Deployment**
+   (<https://vercel.com/d/…/settings/build-and-deployment>):
+   - Scroll to **Root Directory** → confirm it is empty/`./` → **Save**.
+   - Scroll to **Node.js Version** → select **24.x** (matches `engines.node`
+     `24.x` and `.nvmrc`; Next.js 16 needs 20.9+).
+2. **Settings → Environments**, open the **Production** environment, then
+   **Branch Tracking** → set the branch to **`master`** → **Save**. (Vercel
+   would already default to `master` because the repo has no `main`; confirm it
+   rather than assume.)
+3. Leave **Skip deployment** under Root Directory **off** unless you accept that
+   the admin deployment can lag behind the storefront. Both projects build every
+   push by default, which costs two builds per commit but keeps the admin shell
+   and the database writes on the same commit.
+
+### Step 3 — Environment variables
+
+**Settings → Environment Variables** (<https://vercel.com/d/…/settings/environment-variables>)
+→ **Add New** (or **Import .env**) once per variable. Mark every secret with the
+**Sensitive** toggle. Scope: **Production** for all of them; **Preview** too if
+you want preview admin builds to work, **Development** only locally.
+
+| Key | Value | Environments | Why |
+| --- | --- | --- | --- |
+| `APP_SURFACE` | `admin` | Production, Preview, Development | The surface guard: turns `/admin` and `/api/admin/*` on for this deployment |
+| `ADMIN_HOST` | `admin.alpha-eg.com` | Production, Preview | Extra pin: admin answers only on that hostname. Bare host — no `https://`, no path, no port (the code strips them, but keep it clean) |
+| `NEXT_PUBLIC_SITE_URL` | `https://admin.alpha-eg.com` | Production | Build-time: canonical URLs and the post-login redirect target |
+| `NEXT_PUBLIC_SUPABASE_URL` | same as storefront | Production, Preview | Public value |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | same as storefront | Production, Preview | Public value |
+| `SUPABASE_SERVICE_ROLE_KEY` | same as storefront | Production | Admin reads/writes and exports bypass RLS. Acceptable **only because** this project is protected in Step 4 — never add it to the storefront's Preview environment |
+| `ORDER_TOKEN_SECRET` | **same as storefront** | Production | Verifies the order links customers were given; a different value 404s every one |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ORDER_EMAIL` | same as storefront | Production | Status emails sent from admin actions. Note these link to `NEXT_PUBLIC_SITE_URL`, i.e. the admin domain behind Vercel Authentication — fine for owner alerts, but customer-facing mail (order confirmation) is sent by the storefront's webhook and must keep pointing there |
+
+Leave `PAYMOB_*` **out** of the admin project: it never creates a payment
+intent, and fewer live secrets in a second project is the point. After adding or
+changing any `NEXT_PUBLIC_*` value, trigger a new deployment (Deployments →
+**Redeploy**), because those are baked into the build.
+
+### Step 4 — Protect the whole project (before the domain)
+
+1. **Settings → Deployment Protection**
+   (<https://vercel.com/d/…/settings/deployment-protection>).
+2. **Protection Method**: select **Vercel Authentication**.
+3. **Protection Scope**: select **All Deployments** — this is the one that covers
+   the production domain and the `*.vercel.app` URL. The default,
+   *Standard Protection*, protects previews only and would leave
+   `admin.alpha-eg.com` public.
+4. **Save**. No add-on or extra charge is required for Vercel Authentication with
+   All Deployments.
+5. Optional but recommended: on the **storefront** project, keep *Standard
+   Protection* with Vercel Authentication so storefront previews are not public
+   either (the storefront production domain stays open, as a shop needs).
+
+What this means: visitors must sign in with a Vercel account that has access to
+the team **before** the app is reached; application-level login still runs
+afterwards, so the `aal2` MFA requirement in the app is the second gate, not the
+only one. It also protects `/api/*` on this project — which is why the Paymob
+callback must stay on the storefront domain.
+
+### Step 5 — Add the admin domain
+
+1. **Settings → Domains** → **Add** → enter `admin.alpha-eg.com` → **Add**.
+2. Vercel shows the DNS record to create (a `CNAME` for the `admin` host to the
+   value it displays — use exactly what the dashboard shows).
+3. At the DNS provider for `alpha-eg.com`, create that `CNAME`.
+4. Return to the Domains page and wait for **Valid Configuration**; the
+   certificate is issued automatically.
+5. Confirm the storefront project does **not** also list `admin.alpha-eg.com`
+   under its own Domains.
+
+### Step 6 — Storefront side stays closed
+
+On the **storefront** project: `APP_SURFACE` empty (or unset) and `ADMIN_HOST`
+unset, then redeploy if you changed them. With those values the proxy answers
+**404** — not a redirect, not a login page — for `/en/admin`, `/ar/admin` and
+`/api/admin/*`.
+
+### Step 7 — Supabase auth for the new origin
+
+In the Supabase dashboard: **Authentication → URL Configuration** → add
+`https://admin.alpha-eg.com/**` to **Redirect URLs** (keep the storefront domain
+as **Site URL**). Admin accounts themselves still need the staff role; that is
+unchanged by this project.
+
+### Step 8 — Verify (read-only, no deploy)
+
+| Check | Expected |
+| --- | --- |
+| `https://admin.alpha-eg.com/en/admin` signed out | Vercel sign-in page first (Deployment Protection) |
+| Same URL after Vercel sign-in, signed out of the app | The app's own admin login page |
+| `https://admin.alpha-eg.com/en` | Storefront renders (this project serves the whole app); it is still behind Vercel Authentication |
+| `https://alpha-eg.com/en/admin` | **404** |
+| `https://alpha-eg.com/api/admin/export/orders` | **404** |
+| The admin project's `*.vercel.app` URL | Blocked by Deployment Protection; with protection off it would 404 the admin paths because of `ADMIN_HOST` |
+| Response headers on the admin domain | `X-Frame-Options: DENY`, `nosniff`, the report-only CSP — from `next.config.ts`, unchanged |
+
+### Rollback
+
+Nothing here touches the storefront. To undo: remove the domain in
+**Settings → Domains**, set Deployment Protection back to **None** (or delete the
+project). Deleting the project does not affect the repo or the storefront
+project.
+
 ## Sources
 
 - Projects, multiple projects per repository, per-project domains and env:
@@ -177,3 +327,16 @@ means Enterprise.
   <https://vercel.com/kb/guide/can-i-use-a-proxy-on-top-of-my-vercel-deployment>
 - Vercel plan feature tables (custom rules, IP blocking, WAF rate-limit
   billing): <https://vercel.com/pricing>
+- Root Directory, Node.js Version and build settings, step by step:
+  <https://vercel.com/docs/builds/configure-a-build>
+- Changing the production branch (Settings → Environments → Production →
+  Branch Tracking): <https://vercel.com/docs/git#production-branch>
+- Adding a custom domain and its DNS records:
+  <https://vercel.com/docs/domains/working-with-domains/add-a-domain>
+- Deployment Protection settings location, methods and scopes (All Deployments
+  covers production domains, no add-on for Vercel Authentication):
+  <https://vercel.com/docs/deployment-protection>
+- Environment variables UI, per-environment scoping and the Sensitive toggle:
+  <https://vercel.com/docs/environment-variables/managing-environment-variables>
+- First deployment uses the Production environment variables:
+  <https://vercel.com/docs/deployments/environments>
