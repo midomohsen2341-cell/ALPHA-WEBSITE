@@ -105,9 +105,13 @@ shift, because every image has explicit dimensions.
 
 ## Demo data
 
-The bundled catalogue includes `isSample` rows. They are served in development
-and hidden when `NODE_ENV=production`; `NEXT_PUBLIC_SHOW_DEMO_DATA=true` forces
-them on (staging previews) and `false` hides them everywhere.
+The four placeholder "(Sample)" rows are published in Supabase but withheld from
+every storefront surface by `heldBackProductSlugs` (`src/data/products.ts`):
+listings, featured rows, counts, related products, search, wishlist, sitemap and
+the product pages, which answer 404. Nothing is deleted or unpublished.
+
+`SHOW_SAMPLE_PRODUCTS=1` brings them back on a development or staging machine
+only; production ignores the flag and always hides them.
 
 ## Admin dashboard
 

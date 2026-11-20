@@ -559,6 +559,25 @@ export const draftProductSlugs: ReadonlySet<string> = new Set(
   catalogProducts.filter((product) => product.status === 'draft').map((product) => product.slug),
 )
 
+/**
+ * Entries that stay in this file and stay published in Supabase, but must not
+ * appear on the storefront yet — the placeholder "(Sample)" rows.
+ *
+ * This is the code-only switch: no row is deleted or unpublished, and the data
+ * layer's visibility guard consults this list for every surface (listings,
+ * category counts, related products, featured rows, search index, wishlist and
+ * sitemap), while the product pages answer 404. Remove a slug to publish it.
+ *
+ * `SHOW_SAMPLE_PRODUCTS=1` restores them on a development/staging machine only;
+ * production ignores the flag and always hides this list.
+ */
+export const heldBackProductSlugs: ReadonlySet<string> = new Set([
+  'thermal-receipt-printer-80mm',
+  'handheld-barcode-scanner-2d',
+  'cash-drawer-heavy-duty',
+  'fingerprint-attendance-terminal',
+])
+
 /** All products inside one category. */
 export function productsByCategory(slug: string): Product[] {
   return products.filter((product) => product.category === slug)

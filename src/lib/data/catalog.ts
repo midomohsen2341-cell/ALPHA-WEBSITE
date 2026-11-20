@@ -1,5 +1,5 @@
 import { categories as mockCategories } from '@/data/categories'
-import { draftProductSlugs, products as mockProducts } from '@/data/products'
+import { draftProductSlugs, heldBackProductSlugs, products as mockProducts } from '@/data/products'
 import brandsJson from '@/data/brands.json'
 import type { Category, LocalizedText, Product } from '@/lib/catalog'
 import {
@@ -159,20 +159,16 @@ function mapDbCategories(rows: DbCategory[]): Category[] {
 }
 
 /**
- * Demo/sample rows must never reach customers in production.
- * Default: visible in development, hidden in production. `NEXT_PUBLIC_SHOW_DEMO_DATA`
- * can force either side ("true" for a staging preview, "false" to hide early).
+ * One switch for the withheld "(Sample)" rows (`heldBackProductSlugs`).
+ *
+ * Hidden by default everywhere. `SHOW_SAMPLE_PRODUCTS=1` (or "true") brings them
+ * back on a development or staging machine only: production ignores the flag, so
+ * a mis-set host variable can never leak placeholder rows to customers.
  */
-export function demoDataAllowed(): boolean {
-  const flag = process.env.NEXT_PUBLIC_SHOW_DEMO_DATA?.trim().toLowerCase()
-  if (flag === 'true') return true
-  if (flag === 'false') return false
-  return process.env.NODE_ENV !== 'production'
-}
-
-/** Drops rows flagged `isSample` when demo data is not allowed. */
-function withoutSamples<T extends { isSample?: boolean }>(rows: T[]): T[] {
-  return demoDataAllowed() ? rows : rows.filter((row) => !row.isSample)
+export function sampleProductsAllowed(): boolean {
+  if (process.env.NODE_ENV === 'production') return false
+  const flag = process.env.SHOW_SAMPLE_PRODUCTS?.trim().toLowerCase()
+  return flag === '1' || flag === 'true'
 }
 
 /**
@@ -183,7 +179,10 @@ function withoutSamples<T extends { isSample?: boolean }>(rows: T[]): T[] {
  *
  * 1. Drafts: rows parked as drafts in `src/data/products.ts` must stay hidden
  *    even though the database row is published.
- * 2. Photos: a product needs at least one real photo. Database rows routinely
+ * 2. Held back: the placeholder "(Sample)" rows listed in
+ *    `heldBackProductSlugs` are published in the database but deliberately not
+ *    for sale yet — a code-only switch, so no row is touched.
+ * 3. Photos: a product needs at least one real photo. Database rows routinely
  *    still hold `/products/placeholder/placeholder.svg`, and a row is often
  *    published before its files arrive, so a stored placeholder or an empty
  *    array is not proof of a photo. The disk truth comes from the image scan
@@ -206,8 +205,17 @@ export function hasProductPhotos(
 /** Draft and photo guard for a single product. */
 export function isProductVisible(
   product: Pick<Product, 'slug' | 'images'>,
-  options: { draftSlugs?: ReadonlySet<string>; filesForSlug?: (slug: string) => string[] } = {},
+  options: {
+    draftSlugs?: ReadonlySet<string>
+    heldBackSlugs?: ReadonlySet<string>
+    /** Local preview switch; defaults to `sampleProductsAllowed()`. */
+    showHeldBack?: boolean
+    filesForSlug?: (slug: string) => string[]
+  } = {},
 ): boolean {
+  const heldBack = options.heldBackSlugs ?? heldBackProductSlugs
+  const showHeldBack = options.showHeldBack ?? sampleProductsAllowed()
+  if (!showHeldBack && heldBack.has(product.slug)) return false
   const drafts = options.draftSlugs ?? draftProductSlugs
   if (drafts.has(product.slug)) return false
   return hasProductPhotos(product, options.filesForSlug ?? productImageFiles)
@@ -255,9 +263,9 @@ export async function getCategory(slug: string): Promise<Category | null> {
 
 export async function getProducts(): Promise<Product[]> {
   const dbRows = await fetchAllDbProducts()
-  // Database rows are real catalogue data; only the bundled sample entries are gated.
-  // `visibleProducts` applies the draft + photo guard to whichever source answered.
-  return visibleProducts(dbRows ?? withoutSamples(mockProducts))
+  // Database rows are real catalogue data; only the withheld sample entries are gated.
+  // `visibleProducts` applies the held-back + draft + photo guard to whichever source answered.
+  return visibleProducts(dbRows ?? mockProducts)
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
@@ -273,7 +281,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     // A failed query is an outage, not a deletion: fall back to the bundled
     // catalogue so a transient database error cannot 404 the whole storefront.
     if (error) {
-      return visibleProducts(withoutSamples(mockProducts)).find((p) => p.slug === slug) ?? null
+      return visibleProducts(mockProducts).find((p) => p.slug === slug) ?? null
     }
 
     // The database is the source of truth: an unpublished, missing, draft or
@@ -283,7 +291,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     if (!product) return null
     return isProductVisible(product) ? product : null
   }
-  return visibleProducts(withoutSamples(mockProducts)).find((p) => p.slug === slug) ?? null
+  return visibleProducts(mockProducts).find((p) => p.slug === slug) ?? null
 }
 
 export async function getProductsByCategory(category: string): Promise<Product[]> {
