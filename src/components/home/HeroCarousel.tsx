@@ -2,7 +2,6 @@
 
 import Image from 'next/image'
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
-import { motion, useReducedMotion } from 'framer-motion'
 import { useLocale, useTranslations } from 'next-intl'
 import { useEffect, useRef, useState } from 'react'
 import { CategoryIcon } from '@/components/brand/CategoryIcon'
@@ -36,7 +35,8 @@ export function HeroCarousel({ slides, images = [] }: Props) {
   const t = useTranslations('hero')
   const locale = useLocale()
   const isRtl = locale === 'ar'
-  const reduceMotion = useReducedMotion()
+  /** Autoplay stays off when the system asks for reduced motion. */
+  const [reduceMotion, setReduceMotion] = useState(false)
   const [index, setIndex] = useState(0)
   /** Set only by the pause button; hover/focus is tracked separately so leaving
    *  the region cannot restart a slideshow the visitor deliberately stopped. */
@@ -47,6 +47,14 @@ export function HeroCarousel({ slides, images = [] }: Props) {
   const total = slides.length
   const slide = slides[index] ?? slides[0]
   const autoPlaying = !userPaused && !interacting && !reduceMotion && total > 1
+
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReduceMotion(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
 
   useEffect(() => {
     if (!autoPlaying) return
@@ -91,12 +99,7 @@ export function HeroCarousel({ slides, images = [] }: Props) {
 
       <Container className="relative grid gap-10 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-20">
         <div aria-live={autoPlaying ? 'off' : 'polite'} aria-atomic="true">
-          <motion.div
-            key={slide.key}
-            initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
-          >
+          <div key={slide.key} className="hero-enter">
             <span className="inline-flex items-center gap-2 rounded-full border border-brand/15 bg-surface px-3 py-1.5 text-xs font-semibold text-brand shadow-card">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-fill" />
               {pick(slide.eyebrow, locale)}
@@ -125,7 +128,7 @@ export function HeroCarousel({ slides, images = [] }: Props) {
                 {pick(slide.secondary.label, locale)}
               </Link>
             </div>
-          </motion.div>
+          </div>
 
           <div className="mt-9 flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-1.5">
@@ -183,14 +186,7 @@ export function HeroCarousel({ slides, images = [] }: Props) {
           </div>
         </div>
 
-        <SlideArt
-          slide={slide}
-          index={index}
-          total={total}
-          locale={locale}
-          image={images[index] ?? null}
-          reduceMotion={!!reduceMotion}
-        />
+        <SlideArt slide={slide} index={index} total={total} locale={locale} image={images[index] ?? null} />
       </Container>
     </section>
   )
@@ -208,25 +204,17 @@ function SlideArt({
   total,
   locale,
   image,
-  reduceMotion,
 }: {
   slide: Slide
   index: number
   total: number
   locale: string
   image: string | null
-  reduceMotion: boolean
 }) {
   const counter = `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`
 
   return (
-    <motion.div
-      key={`art-${slide.key}`}
-      initial={reduceMotion ? false : { opacity: 0, scale: 0.97 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: reduceMotion ? 0 : 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="relative mx-auto w-full max-w-md"
-    >
+    <div key={`art-${slide.key}`} className="hero-art-enter relative mx-auto w-full max-w-md">
       <div aria-hidden="true" className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-brand-tint/70 blur-2xl" />
 
       {image ? (
@@ -298,6 +286,6 @@ function SlideArt({
           </div>
         </div>
       )}
-    </motion.div>
+    </div>
   )
 }

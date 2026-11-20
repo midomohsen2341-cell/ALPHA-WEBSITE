@@ -371,6 +371,65 @@
   max-width: 68ch;
 }
 
+/* Scroll fade-in used by `Reveal` on most pages. The element starts translucent
+   and the component flips `data-shown` from an IntersectionObserver, so the
+   movement is a CSS transition rather than an animation runtime. Without JS it
+   stays hidden, which is how the previous implementation behaved too. */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--reveal-delay, 0s);
+}
+
+.reveal[data-shown='true'] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Slide change in the home hero: the same fade/rise and fade/scale the motion
+   runtime used to draw, now two keyframes. `.hero-enter` and `.hero-art-enter`
+   sit on elements keyed by the slide, so React remounts them and the animation
+   replays. The global reduced-motion rule above already collapses them. */
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hero-art-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.hero-enter {
+  animation: hero-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-art-enter {
+  animation: hero-art-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Faint indigo grid used behind the hero and the page headers. */
 @utility brand-grid {
   background-image:

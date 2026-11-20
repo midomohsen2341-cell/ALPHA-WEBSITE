@@ -1,32 +1,23 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import Image from 'next/image'
-import { ChevronLeft, ChevronRight, Expand, ImageOff, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Expand } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { MissingShot } from '@/components/catalog/ProductShot'
 import { cx } from '@/lib/cx'
 import { normalizeImageSrc, PRODUCT_PLACEHOLDER } from '@/lib/images'
 
-/** Neutral stand-in for a photo that is not on disk yet — no product claim. */
-function MissingShot({
-  className,
-  compact,
-  label,
-}: {
-  className?: string
-  compact?: boolean
-  label: string
-}) {
-  return (
-    <div
-      className={cx('flex flex-col items-center justify-center gap-2 bg-muted text-ink-muted', className)}
-      aria-hidden="true"
-    >
-      <ImageOff className={compact ? 'size-5' : 'size-9'} />
-      {compact ? null : <span className="text-xs font-medium">{label}</span>}
-    </div>
-  )
-}
+/**
+ * The zoom overlay arrives on the first click instead of with the page: it is
+ * the only gallery code that needs a dialog and a key handler, and most
+ * visitors never open it.
+ */
+const ProductLightbox = dynamic(
+  () => import('@/components/catalog/ProductLightbox').then((mod) => mod.ProductLightbox),
+  { ssr: false },
+)
 
 type Props = {
   /** Image paths as stored in the catalogue (either `/public/...` or `/...`). */
@@ -55,7 +46,6 @@ export function ProductGallery({ images, name }: Props) {
   // and show the neutral panel instead of a broken-image icon.
   const [failed, setFailed] = useState<string[]>([])
   const frameRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
   const touchStart = useRef<number | null>(null)
 
   const safeIndex = Math.min(index, total - 1)
@@ -68,27 +58,16 @@ export function ProductGallery({ images, name }: Props) {
     [total],
   )
 
-  // Escape closes the zoom overlay and returns focus to the frame.
-  useEffect(() => {
-    if (!zoomed) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        setZoomed(false)
-        frameRef.current?.focus()
-      }
-      if (event.key === 'ArrowRight') go(rtl ? -1 : 1)
-      if (event.key === 'ArrowLeft') go(rtl ? 1 : -1)
-    }
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    closeRef.current?.focus()
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = prevOverflow
-    }
-  }, [zoomed, go, rtl])
+  // Closing the overlay returns focus to the frame that opened it.
+  const close = useCallback(() => {
+    setZoomed(false)
+    frameRef.current?.focus()
+  }, [])
+
+  // Same button semantics as the other carousels: the arrows swap sides in RTL
+  // through `rtl:-scale-x-100`, so "previous" always walks back in the list.
+  const prev = useCallback(() => go(-1), [go])
+  const next = useCallback(() => go(1), [go])
 
   const onFrameKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'ArrowRight') {
@@ -218,58 +197,15 @@ export function ProductGallery({ images, name }: Props) {
       ) : null}
 
       {zoomed ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('label')}
-          className="fixed inset-0 z-[var(--z-lightbox)] flex items-center justify-center bg-black/85 p-4"
-          onClick={() => setZoomed(false)}
-        >
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={() => setZoomed(false)}
-            aria-label={t('close')}
-            className="absolute end-4 top-4 grid size-10 place-items-center rounded-full bg-surface text-ink shadow-soft"
-          >
-            <X className="size-5" aria-hidden="true" />
-          </button>
-          <div
-            className="relative max-h-full w-full max-w-4xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-surface">
-              {isPlaceholder ? (
-                <MissingShot className="absolute inset-0" label={t('missing')} />
-              ) : (
-                <Image src={current} alt={name} fill sizes="90vw" className="object-contain" />
-              )}
-            </div>
-            {total > 1 ? (
-              <div className="mt-3 flex items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => go(-1)}
-                  aria-label={t('previous')}
-                  className="grid size-10 place-items-center rounded-full bg-surface text-ink"
-                >
-                  <ChevronLeft className="size-5 rtl:-scale-x-100" aria-hidden="true" />
-                </button>
-                <span className="text-xs font-medium text-white/80">
-                  {t('counter', { current: safeIndex + 1, total })}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => go(1)}
-                  aria-label={t('next')}
-                  className="grid size-10 place-items-center rounded-full bg-surface text-ink"
-                >
-                  <ChevronRight className="size-5 rtl:-scale-x-100" aria-hidden="true" />
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
+        <ProductLightbox
+          src={isPlaceholder ? null : current}
+          name={name}
+          index={safeIndex}
+          total={total}
+          onClose={close}
+          onPrev={prev}
+          onNext={next}
+        />
       ) : null}
     </div>
   )
