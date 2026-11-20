@@ -5,26 +5,43 @@
  *   NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ORDER_TOKEN_SECRET.
  * Paymob/Resend are reported as OPTIONAL (PRESENT/MISSING), not failures.
  * Exits non-zero if any required variable is missing or invalid.
- * Usage: node --env-file=.env.local scripts/env-check.mjs
- *   or: npm run env:check
+ *
+ * Usage:
+ *   npm run env:check            # reads .env.local (development)
+ *   npm run env:check:host       # reads the host process environment (--host)
+ *
+ * Use --host on any machine that is about to publish: there the values come
+ * from the platform (or from an exported shell), not from .env.local, so
+ * validating the local file would pass while the deploy is broken.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 
+const useHostEnv = process.argv.includes('--host')
 const envPath = path.resolve(process.env.NEXT_PUBLIC_ENV_FILE || '.env.local')
-const raw = fs.readFileSync(envPath, 'utf8')
 const env = {}
-for (const line of raw.split('\n')) {
-  const trimmed = line.trim()
-  if (!trimmed || trimmed.startsWith('#')) continue
-  const eqIdx = trimmed.indexOf('=')
-  if (eqIdx === -1) continue
-  const key = trimmed.substring(0, eqIdx).trim()
-  let val = trimmed.substring(eqIdx + 1).trim()
-  if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-    val = val.slice(1, -1)
+
+if (useHostEnv) {
+  // Host values only. Nothing is printed from here beyond PRESENT/MISSING.
+  for (const [key, value] of Object.entries(process.env)) {
+    if (typeof value === 'string') env[key] = value
   }
-  env[key] = val
+  console.log(`source: host process environment (NODE_ENV=${process.env.NODE_ENV ?? 'unset'})`)
+} else {
+  const raw = fs.readFileSync(envPath, 'utf8')
+  for (const line of raw.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const eqIdx = trimmed.indexOf('=')
+    if (eqIdx === -1) continue
+    const key = trimmed.substring(0, eqIdx).trim()
+    let val = trimmed.substring(eqIdx + 1).trim()
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1)
+    }
+    env[key] = val
+  }
+  console.log(`source: ${envPath}`)
 }
 
 const required = [
@@ -93,8 +110,12 @@ function checkRequired() {
 
     if (k === 'ORDER_TOKEN_SECRET') {
       const val = env[k]
+      // Production signs real order links with this: a short or default value is
+      // forgeable, so it fails instead of degrading.
+      const production = (env.NODE_ENV ?? process.env.NODE_ENV) === 'production'
+      const hint = production ? ' (production needs at least 32 random bytes: openssl rand -hex 32)' : ''
       // Must be at least 32 chars and not the dev placeholder
-      if (val.length < 32) { console.log('  -> INVALID: less than 32 characters'); anyFail = true }
+      if (val.length < 32) { console.log(`  -> INVALID: less than 32 characters${hint}`); anyFail = true }
       if (val === 'dev-change-me-32-chars-min-alpha-eg' || val.toLowerCase().includes('dev-change-me')) {
         console.log('  -> INVALID: is the old hardcoded dev placeholder')
         anyFail = true
