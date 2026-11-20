@@ -314,12 +314,18 @@
 
     /* The marquee should sit still, not snap to its end frame: drop the
        animation, let the row wrap, and hide the duplicated half so every logo
-       appears exactly once. */
+       appears exactly once.
+       `width: 100% !important` is load-bearing. The track carries the `w-max`
+       utility (width: max-content), which keeps it wider than the viewport; in
+       RTL that overflow pushes the scroll origin off the right edge and a
+       390px Arabic viewport paints blank. `width: auto` lost to the utility at
+       equal specificity, so the definite width is forced here. */
     .marquee-track {
       animation: none !important;
       transform: none !important;
-      flex-wrap: wrap;
-      width: auto;
+      width: 100% !important;
+      max-width: 100% !important;
+      flex-wrap: wrap !important;
       justify-content: center;
       padding-inline: 1rem;
     }
