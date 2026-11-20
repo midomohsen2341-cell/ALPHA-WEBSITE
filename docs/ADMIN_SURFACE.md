@@ -301,6 +301,100 @@ Nothing here touches the storefront. To undo: remove the domain in
 project). Deleting the project does not affect the repo or the storefront
 project.
 
+## 6. Login throttling and audit logging (proposal — nothing here is implemented)
+
+The login action is shared by the storefront and the dashboard, and nothing
+records a refused login or a refused dashboard entry. This section is the plan
+only: no code, no migration and no Supabase change was made for it.
+
+### What exists today
+
+Read from `src/lib/auth/actions.ts`, `src/lib/rate-limit.ts`,
+`src/lib/auth/staff-check.ts` and `src/lib/admin/audit.ts`:
+
+| Piece | Current behaviour |
+| --- | --- |
+| Login limit | `signInAction` calls `rate('auth_signin')` → one bucket per **IP hash**, **8 attempts / 10 minutes**. No per-email key, and the storefront and the dashboard share the same bucket |
+| Storage | `check_rate_limit` RPC in Supabase (shared across instances); falls back to a per-process `Map` when the RPC errors or Supabase is unconfigured |
+| Failure response | every bad password returns the same `{ error: 'invalid' }` — no hint whether the email exists |
+| Admin entry | no separate route: the dashboard redirects to `/{locale}/login?next=/{locale}/admin`, so an admin signs in through the same action and the same 8/10min bucket |
+| Role gate | `getStaffAccess()` reads `profiles.role` with the user's own session and additionally requires **aal2** (verified TOTP). A staff account without a factor is refused with `reason: 'mfa'` |
+| Audit | `logAdminAction(session, entry)` inserts into `public.admin_audit_log` **with the staff member's own session**; the RLS insert policy is `is_staff() and actor_id = auth.uid()`. It is only called after a successful, authorized staff mutation |
+
+Consequences worth naming: 8 attempts per 10 minutes is generous for a
+dashboard; storefront noise and admin attempts share one bucket (a burst on the
+shop can lock the owner out, and vice versa); an IP-only key does not slow a
+distributed attempt; and **neither a refused login nor a refused dashboard entry
+is recorded anywhere** — the only trace is a 401 or a redirect.
+
+### Proposal A — a narrower limit for the admin entry
+
+1. Leave the existing IP bucket for the storefront exactly as it is.
+2. In `signInAction`, after parsing, look at the already-validated `next`
+   target. When it starts with `/{en|ar}/admin`, apply a **second, narrower
+   bucket** — e.g. `admin_signin:<ip-hash>` at **3 attempts / 10 minutes** —
+   and return the same `{ error: 'rate' }` the form already renders.
+3. Optionally add a **per-email soft gate** next to it
+   (`admin_signin_email:<sha256(lower(trim(email)))>`, e.g. 5 / 30 min). The IP
+   bucket stays the hard gate.
+
+| Risk | Mitigation to decide on |
+| --- | --- |
+| A staff member mistypes three times and locks themselves out for 10 minutes | Keep the window short, document the wait, and say how long remains (the limiter already returns `retryAfterSec`) |
+| Anyone who knows the owner's email can lock that account's login attempts (targeted DoS) | The email gate only **delays** sign-in, it never disables the account, and the source IP is blocked too — accept the trade, or drop the email gate |
+| Case/whitespace variants become separate keys | Normalize before hashing (`trim().toLowerCase()`) |
+| The per-instance in-memory fallback weakens the limit across serverless instances | Already true today; on the admin project Supabase is always configured, so the RPC path is the real one — state it rather than pretend otherwise |
+| A shared bucket keeps coupling the two surfaces | The new key is separate, so storefront traffic never consumes the admin limit |
+
+### Proposal B — record refused logins and access-denied
+
+The table (`supabase/migrations/20260501000006_admin_dashboard.sql`) is
+`public.admin_audit_log(id, actor_id, actor_email, actor_role, action,
+target_table, target_id, summary, before, after, created_at)` with
+`actor_id`/`actor_role`/`summary` nullable and `target_table` **not null**.
+RLS: staff may insert only rows where `is_staff()` **and**
+`actor_id = auth.uid()`; only admins may select; there is no update or delete
+policy, so the table is append-only by construction.
+
+That makes the two events impossible to write with the caller's session:
+
+- a **refused login** has no session at all (anonymous);
+- **access-denied** is a signed-in *customer* (or staff without aal2), so
+  `is_staff()` is false and the insert is refused.
+
+Two ways to close it, both needing a decision:
+
+1. **Service-role insert** (`createAdminClient`) from the login action and the
+   admin layout, with `actor_id = null`, `actor_role = null`,
+   `action = 'admin.login.rejected' | 'admin.access.denied'`,
+   `target_table = 'profiles'` and a summary of `reason` + hashed IP — never a
+   password, never a raw IP. The admin project already carries
+   `SUPABASE_SERVICE_ROLE_KEY` (Production only), so no new secret is needed.
+2. **A `security definer` RPC** (`log_admin_security_event(...)`) granted to
+   `anon`/`authenticated` with a fixed argument shape. The login path never
+   touches the service-role key, but it adds a privileged function any
+   anonymous caller can reach.
+
+| Risk (both options) | Note |
+| --- | --- |
+| Write amplification | Every failed password becomes a row, and the attacker controls that volume. The table has no delete policy, so growth is permanent and needs a retention job — a migration |
+| PII in an append-only table | Raw emails would live forever; store a hash, or accept it and document retention |
+| Service-role key on a request path | It already exists in this project, but letting attacker-controlled text reach `summary`/`before` (jsonb) is a new injection surface — keep the shape fixed, never dump the payload |
+| An anonymous-callable definer RPC | Must validate arguments, cap sizes and be rate-limited itself, or it becomes the amplification tool |
+| `actor_id = null` means "unknown actor" | Correct for a refused login, and the schema allows it; never invent a fake actor |
+
+**Cheaper alternative, worth considering first:** keep `admin_audit_log` for
+authenticated staff actions only, and record refused logins as a structured
+`console.warn` line (reason, hashed IP, timestamp) in the platform logs. No
+migration, no PII table, no service-role write on an unauthenticated path — at
+the cost of no dashboard view.
+
+**Recommendation (for approval, not implemented):** Proposal A in full
+(3 attempts / 10 min, plus the optional email gate), and for Proposal B log
+**access-denied only** through the service-role insert — low volume, real signal
+(a customer probing the dashboard, or a staff password used without the second
+factor) — while refused logins stay in the platform log.
+
 ## Sources
 
 - Projects, multiple projects per repository, per-project domains and env:
