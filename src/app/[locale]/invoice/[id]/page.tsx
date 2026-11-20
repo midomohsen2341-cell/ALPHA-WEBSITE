@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { getOrderById, getOrderByIdInternal } from '@/lib/commerce/actions'
-import { getAdminAccess } from '@/lib/admin/auth'
+import { getStaffAccess } from '@/lib/auth/staff-check'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pick, formatPrice } from '@/lib/catalog'
@@ -62,7 +62,7 @@ export default async function InvoicePage({
   if (!data) {
     // Staff may print any invoice from the dashboard; the role is checked with
     // the user's own session before the internal (service-role) read.
-    const access = await getAdminAccess()
+    const access = await getStaffAccess()
     if (access.status === 'ok') data = await getOrderByIdInternal(id)
   }
   if (!data) notFound()
