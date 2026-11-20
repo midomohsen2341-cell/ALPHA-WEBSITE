@@ -170,3 +170,12 @@ console.log('published rows holding the placeholder path:', placeholders.length 
 console.log('\nmismatches (code vs database):', mismatches.length)
 for (const m of mismatches) console.log(' ', JSON.stringify(m))
 console.log(`\nreport: ${outDir}/db.json`)
+
+// Drift that matters. A bundled row absent from the anon read is expected when
+// the row is a draft, because RLS hides non-published rows; anything else means
+// the code and the database have diverged, so `npm run verify` must fail.
+const unexpected = mismatches.filter((m) =>
+  m.kind === 'missing-in-db-read' ? bundledBySlug.get(m.slug)?.status !== 'draft' : true,
+)
+if (unexpected.length) console.log(`unexpected drift (${unexpected.length}): ${unexpected.map((m) => m.slug).join(', ')}`)
+process.exitCode = unexpected.length ? 1 : 0

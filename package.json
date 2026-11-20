@@ -20,6 +20,7 @@
     "test:watch": "vitest",
     "env:check": "node --env-file=.env.local scripts/env-check.mjs",
     "check:leaks": "node --env-file=.env.local scripts/check-leaks.mjs",
+    "verify": "node scripts/verify.mjs",
     "admin:status": "node --env-file=.env.local scripts/admin-bootstrap.mjs status",
     "admin:promote": "node --env-file=.env.local scripts/admin-bootstrap.mjs promote",
     "admin:verify": "node --env-file=.env.local scripts/admin-verify.mjs"

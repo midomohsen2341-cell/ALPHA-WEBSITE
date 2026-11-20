@@ -130,3 +130,5 @@ console.log(`structured data types seen: ${JSON.stringify(countBy(rows.flatMap((
 console.log(`problems (${problems.length}):`)
 for (const problem of problems.slice(0, 25)) console.log('  -', problem)
 console.log(`report: ${OUT}/seo-audit.json`)
+// A crawl that finds problems is a failed check, not just a report: `npm run verify` reads this.
+process.exitCode = problems.length ? 1 : 0
