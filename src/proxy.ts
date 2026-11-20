@@ -1,7 +1,8 @@
 import createMiddleware from 'next-intl/middleware'
 import { NextResponse, type NextRequest } from 'next/server'
 import { routing } from './i18n/routing'
-import { adminSurfaceAllowed, isAdminPath } from './lib/admin/surface'
+import { adminSurfaceHeaders } from './lib/admin/headers'
+import { adminSurfaceAllowed, appSurface, isAdminPath } from './lib/admin/surface'
 import { updateSession } from './lib/supabase/middleware'
 
 const intlMiddleware = createMiddleware(routing)
@@ -25,21 +26,29 @@ function notFound() {
 
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  const adminPath = isAdminPath(pathname)
 
-  // The dashboard belongs to its own deployment (APP_SURFACE=admin, optionally
-  // pinned by ADMIN_HOST). On the storefront origin admin URLs do not exist.
-  if (isAdminPath(pathname) && !adminSurfaceAllowed(request.headers.get('host'))) {
+  // The dashboard belongs to its own deployment (APP_SURFACE=admin, pinned by
+  // ADMIN_HOST in production). On the storefront origin admin URLs do not exist.
+  if (adminPath && !adminSurfaceAllowed(request.headers.get('host'))) {
     return notFound()
   }
 
   // API routes carry no locale: they skip the i18n rewrite and the session
   // refresh they never had. The admin guard above already ran for /api/admin.
-  if (pathname.startsWith('/api')) return NextResponse.next()
+  const response = pathname.startsWith('/api')
+    ? NextResponse.next()
+    : await updateSession(request, intlMiddleware(request))
 
-  // Handle locale routing first
-  const response = intlMiddleware(request)
-  // Then refresh Supabase auth session cookies
-  return updateSession(request, response)
+  // An admin deployment never advertises itself to a crawler, and admin pages
+  // are never kept by a shared cache or the back button.
+  if (appSurface() === 'admin') {
+    for (const [key, value] of Object.entries(adminSurfaceHeaders(pathname))) {
+      response.headers.set(key, value)
+    }
+  }
+
+  return response
 }
 
 export const config = {

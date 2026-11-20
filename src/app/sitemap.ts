@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { appSurface } from '@/lib/admin/surface'
 import { categories } from '@/data/categories'
 import { getPublishedPosts } from '@/lib/blog/queries'
 import { getProducts } from '@/lib/data'
@@ -37,6 +38,10 @@ const staticPaths = [
 ]
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // The backoffice publishes no sitemap: robots.txt disallows the whole origin,
+  // and an empty urlset is the honest answer for a URL no crawler should request.
+  if (appSurface() === 'admin') return []
+
   const [products, blog] = await Promise.all([getProducts(), getPublishedPosts({ locale: 'en', perPage: 200 })])
   // Blog URLs come from the same query the blog pages read, so the sitemap can
   // never advertise an article that 404s (the bundled posts file is a fallback
