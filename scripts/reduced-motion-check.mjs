@@ -75,3 +75,14 @@ const pageText = (await page.evaluate(() => document.body.innerText)).trim()
 
 console.log(JSON.stringify({ url: page.url(), file, metrics, errors, textLength: pageText.length, firstLine: pageText.split('\n')[0] ?? '' }, null, 2))
 await browser.close()
+
+// The bug this guards: the w-max marquee track stayed in flow with motion off
+// and pushed the RTL scroll origin off-screen, so the page painted blank.
+const failures = []
+if (metrics.dir !== 'rtl') failures.push(`document dir is ${metrics.dir}, expected rtl`)
+if ((metrics.overflowX ?? 0) > 0) failures.push(`document overflows horizontally by ${metrics.overflowX}px`)
+if (!metrics.h1 || metrics.h1.width <= 0) failures.push('no laid-out h1 on the Arabic home')
+if (pageText.length === 0) failures.push('page paints no text')
+if (errors.length) failures.push(`page error: ${errors[0]}`)
+console.log(failures.length ? `\nFAIL (${failures.length}):\n  - ${failures.join('\n  - ')}` : '\nPASS reduced-motion marquee check')
+process.exitCode = failures.length ? 1 : 0
