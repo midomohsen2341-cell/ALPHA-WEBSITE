@@ -1,0 +1,56 @@
+name: CI
+
+# Typecheck, lint, tests and a production build on every push to master and
+# every pull request. No repository secrets are used: the data layer falls back
+# to the bundled catalogue when Supabase is not configured, so the build runs
+# with one placeholder public URL and nothing else.
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# Read-only token: the workflow only checks out code and runs npm scripts.
+permissions:
+  contents: read
+
+# A newer push to the same ref cancels the run it supersedes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Placeholder, not a secret: NEXT_PUBLIC_* is inlined into the bundle at
+      # build time and this is only the base for absolute URLs and metadata.
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24' # engines.node "24.x" and .nvmrc must agree
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: Build
+        run: npm run build
+
+      # Needs the .next directory the build just produced.
+      - name: Client bundle leak check
+        run: npm run check:leaks
