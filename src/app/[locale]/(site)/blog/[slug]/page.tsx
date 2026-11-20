@@ -3,6 +3,7 @@ import { ArrowLeft, UserRound } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { CoverImage, resolveCover } from '@/components/blog/CoverImage'
+import { JsonLd } from '@/components/seo/JsonLd'
 import { PostBody } from '@/components/blog/PostBody'
 import { PostCard } from '@/components/blog/PostCard'
 import { ShareRow } from '@/components/blog/ShareRow'
@@ -12,7 +13,7 @@ import { Reveal } from '@/components/ui/Reveal'
 import { Link } from '@/i18n/navigation'
 import { formatBlogDate } from '@/lib/blog/utils'
 import { getPostBySlug, getPublishedSlugs, getRelatedPosts } from '@/lib/blog/queries'
-import { absoluteUrl } from '@/lib/seo'
+import { absoluteUrl, breadcrumbJsonLd } from '@/lib/seo'
 
 type Props = { params: Promise<{ locale: string; slug: string }> }
 
@@ -84,28 +85,16 @@ export default async function PostPage({ params }: Props) {
   }
 
   // Home -> Blog -> this article, matching the visible back-link trail.
-  const breadcrumbLd = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { name: tn('home'), url: absoluteUrl(`/${locale}`) },
-      { name: t('eyebrow'), url: absoluteUrl(`/${locale}/blog`) },
-      { name: post.title, url: postUrl },
-    ].map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: item.url })),
-  }
+  const crumbs = [
+    { label: tn('home'), href: '/' },
+    { label: t('eyebrow'), href: '/blog' },
+    { label: post.title },
+  ]
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
-      />
-      <script
-        type="application/ld+json"
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
-      />
+      <JsonLd data={jsonLd} />
+      <JsonLd data={breadcrumbJsonLd({ locale, crumbs, selfPath: `/blog/${post.slug}` })} />
 
       <Container className="py-10 sm:py-14">
         <Link

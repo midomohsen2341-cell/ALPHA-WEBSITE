@@ -11,7 +11,8 @@ import { cx } from '@/lib/cx'
 import { categories } from '@/data/categories'
 import { countProductsInSubcategory, getBrandItems, getCategories, getProducts } from '@/lib/data'
 import { parseProductSort, sortProducts } from '@/lib/product-order'
-import { absoluteUrl, alternatesFor, pageSocial } from '@/lib/seo'
+import { JsonLd } from '@/components/seo/JsonLd'
+import { breadcrumbJsonLd, pageMetadata } from '@/lib/seo'
 
 /**
  * Products URL params (stable, URL-synced):
@@ -68,12 +69,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   // Each category listing describes its own category, so no two pages in the
   // sitemap share a description.
   const description = entry ? pick(entry.summary, locale) : t('pageDescription')
-  return {
-    title,
-    description,
-    alternates: alternatesFor(locale, path),
-    ...pageSocial({ locale, path, title, description }),
-  }
+  return pageMetadata({ locale, path, title, description })
 }
 
 export default async function ProductsPage({ params, searchParams }: Props) {
@@ -173,30 +169,17 @@ export default async function ProductsPage({ params, searchParams }: Props) {
 
   const hasFilters = !!(sp.q || sp.category || sp.brand || sp.priceMin || sp.priceMax || sp.rating || activeSubcategory)
 
-  // BreadcrumbList for the index itself: the visible PageHeader breadcrumb and
-  // the structured data must describe the same trail, with absolute URLs from
-  // the one origin helper in src/lib/seo.ts.
-  const breadcrumbLd = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { name: tn('home'), url: absoluteUrl(`/${locale}`) },
-      { name: t('pageTitle'), url: absoluteUrl(`/${locale}/products`) },
-    ].map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: item.url })),
-  }
+  // One trail for the visible breadcrumb and for structured data.
+  const crumbs = [{ label: tn('home'), href: '/' }, { label: t('pageTitle') }]
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
-      />
+      <JsonLd data={breadcrumbJsonLd({ locale, crumbs, selfPath: '/products' })} />
       <PageHeader
         eyebrow={t('eyebrow')}
         title={t('pageTitle')}
         description={t('pageDescription')}
-        breadcrumb={[{ label: tn('home'), href: '/' }, { label: t('pageTitle') }]}
+        breadcrumb={crumbs}
       />
 
       <Container className="py-10 sm:py-14">

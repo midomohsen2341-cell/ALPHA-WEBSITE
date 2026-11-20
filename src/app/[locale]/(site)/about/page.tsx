@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
-import { pageSocial } from '@/lib/seo'
+import { pageMetadata } from '@/lib/seo'
 import { StatCounter } from '@/components/about/StatCounter'
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { Container } from '@/components/ui/Container'
@@ -32,17 +32,9 @@ const valueIcons: LucideIcon[] = [Boxes, BadgeCheck, Headphones, Truck, Tag, Shi
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
   const t = await getTranslations({ locale, namespace: 'about' })
-  return {
-    title: t('eyebrow'),
-    description: t('pageDescription'),
-    alternates: {
-      canonical: `/${locale}/about`,
-      languages: { en: '/en/about', ar: '/ar/about', 'x-default': '/en/about' },
-    },
-    // The card carries the same title as the document (the hero headline lives
-    // in the page body and is not a page title).
-    ...pageSocial({ locale, path: '/about', title: t('eyebrow'), description: t('pageDescription') }),
-  }
+  // The card carries the same title as the document (the hero headline lives in
+  // the page body and is not a page title).
+  return pageMetadata({ locale, path: '/about', title: t('eyebrow'), description: t('pageDescription') })
 }
 
 export default async function AboutPage({ params }: Props) {

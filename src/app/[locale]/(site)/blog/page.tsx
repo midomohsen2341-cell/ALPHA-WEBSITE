@@ -8,7 +8,8 @@ import { CtaBanner } from '@/components/ui/CtaBanner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Reveal } from '@/components/ui/Reveal'
 import { BLOG_PAGE_SIZE, getPublishedPosts } from '@/lib/blog/queries'
-import { absoluteUrl, pageSocial } from '@/lib/seo'
+import { JsonLd } from '@/components/seo/JsonLd'
+import { breadcrumbJsonLd, pageMetadata } from '@/lib/seo'
 
 type Props = {
   params: Promise<{ locale: string }>
@@ -25,15 +26,7 @@ function pageNumber(raw: string | undefined): number {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
   const t = await getTranslations({ locale, namespace: 'blog' })
-  return {
-    title: t('eyebrow'),
-    description: t('pageDescription'),
-    alternates: {
-      canonical: `/${locale}/blog`,
-      languages: { en: '/en/blog', ar: '/ar/blog', 'x-default': '/en/blog' },
-    },
-    ...pageSocial({ locale, path: '/blog', title: t('eyebrow'), description: t('pageDescription') }),
-  }
+  return pageMetadata({ locale, path: '/blog', title: t('eyebrow'), description: t('pageDescription') })
 }
 
 export default async function BlogPage({ params, searchParams }: Props) {
@@ -48,28 +41,17 @@ export default async function BlogPage({ params, searchParams }: Props) {
     getPublishedPosts({ locale, page, perPage: BLOG_PAGE_SIZE }),
   ])
 
-  // Same trail as the visible breadcrumb, in structured data.
-  const breadcrumbLd = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { name: tn('home'), url: absoluteUrl(`/${locale}`) },
-      { name: t('eyebrow'), url: absoluteUrl(`/${locale}/blog`) },
-    ].map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: item.url })),
-  }
+  // One trail for the visible breadcrumb and for structured data.
+  const crumbs = [{ label: tn('home'), href: '/' }, { label: t('eyebrow') }]
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
-      />
+      <JsonLd data={breadcrumbJsonLd({ locale, crumbs, selfPath: '/blog' })} />
       <PageHeader
         eyebrow={t('eyebrow')}
         title={t('title')}
         description={t('description')}
-        breadcrumb={[{ label: tn('home'), href: '/' }, { label: t('eyebrow') }]}
+        breadcrumb={crumbs}
       />
 
       <Container className="py-12 sm:py-16">

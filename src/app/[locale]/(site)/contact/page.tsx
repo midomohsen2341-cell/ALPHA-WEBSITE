@@ -7,7 +7,7 @@ import { Reveal } from '@/components/ui/Reveal'
 import { pick } from '@/lib/catalog'
 import { cx } from '@/lib/cx'
 import { site, whatsappLink } from '@/lib/site'
-import { alternatesFor, pageSocial } from '@/lib/seo'
+import { pageMetadata } from '@/lib/seo'
 
 /** Public page: no per-request state, so it can be served from ISR. */
 export const revalidate = 300
@@ -27,14 +27,12 @@ type Channel = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
   const t = await getTranslations({ locale, namespace: 'contact' })
-  const title = t('pageTitle')
-  const description = t('pageDescription')
-  return {
-    title,
-    description,
-    alternates: alternatesFor(locale, '/contact'),
-    ...pageSocial({ locale, path: '/contact', title, description }),
-  }
+  return pageMetadata({
+    locale,
+    path: '/contact',
+    title: t('pageTitle'),
+    description: t('pageDescription'),
+  })
 }
 
 export default async function ContactPage({ params }: Props) {

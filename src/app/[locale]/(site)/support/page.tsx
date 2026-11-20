@@ -6,7 +6,7 @@ import { Container } from '@/components/ui/Container'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { pick } from '@/lib/catalog'
 import { getCategories } from '@/lib/data'
-import { pageSocial } from '@/lib/seo'
+import { pageMetadata } from '@/lib/seo'
 import { site, whatsappLink } from '@/lib/site'
 import { getSupportFaqs } from '@/lib/support/queries'
 
@@ -18,15 +18,12 @@ type Props = { params: Promise<{ locale: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
   const t = await getTranslations({ locale, namespace: 'support' })
-  return {
+  return pageMetadata({
+    locale,
+    path: '/support',
     title: t('eyebrow'),
     description: t('pageDescription'),
-    alternates: {
-      canonical: `/${locale}/support`,
-      languages: { en: '/en/support', ar: '/ar/support', 'x-default': '/en/support' },
-    },
-    ...pageSocial({ locale, path: '/support', title: t('eyebrow'), description: t('pageDescription') }),
-  }
+  })
 }
 
 export default async function SupportPage({ params }: Props) {

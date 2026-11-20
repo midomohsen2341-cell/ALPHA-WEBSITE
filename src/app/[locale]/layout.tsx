@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { hasLocale, NextIntlClientProvider } from 'next-intl'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { CartProvider } from '@/components/cart/CartProvider'
+import { JsonLd } from '@/components/seo/JsonLd'
 import { WishlistProvider } from '@/components/wishlist/WishlistProvider'
 import { ThemeProvider } from '@/components/theme/ThemeProvider'
 import { ThemeScript } from '@/components/theme/ThemeScript'
@@ -139,11 +140,7 @@ export default async function LocaleLayout({
       className={`${inter.variable} ${cairo.variable}`}
     >
       <body className="min-h-dvh bg-surface text-ink antialiased">
-        <script
-          type="application/ld+json"
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: JSON.stringify([organizationLd, websiteLd]).replace(/</g, '\\u003c') }}
-        />
+        <JsonLd data={[organizationLd, websiteLd]} />
         {/* First node in <body>: resolves light/dark before anything paints. */}
         <ThemeScript />
         <NextIntlClientProvider>

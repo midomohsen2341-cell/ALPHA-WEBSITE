@@ -7,6 +7,7 @@ import { ProductGallery } from '@/components/catalog/ProductGallery'
 import { ProductPurchase } from '@/components/catalog/ProductPurchase'
 import { ReviewsSection } from '@/components/catalog/ReviewsSection'
 import { WishlistButton } from '@/components/wishlist/WishlistButton'
+import { JsonLd } from '@/components/seo/JsonLd'
 import { Breadcrumb } from '@/components/ui/Breadcrumb'
 import { Container } from '@/components/ui/Container'
 import { Reveal } from '@/components/ui/Reveal'
@@ -16,6 +17,7 @@ import { discountedPrice, isSellablePrice } from '@/lib/commerce/types'
 import { getLowStockThreshold } from '@/lib/commerce/settings'
 import { stockState } from '@/lib/commerce/stock'
 import { getBrands, getCategory, getProducts, getProductsByCategory } from '@/lib/data'
+import { absoluteUrl, breadcrumbJsonLd, siteBaseUrl } from '@/lib/seo'
 import { assetExists, normalizeImageSrc, PRODUCT_PLACEHOLDER } from '@/lib/images'
 import { sortForShowcase } from '@/lib/product-order'
 import { getApprovedReviews } from '@/lib/reviews/queries'
@@ -28,10 +30,6 @@ type Props = {
   params: Promise<{ locale: string; slug: string }>
 }
 
-function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL || 'https://alpha-eg.com').replace(/\/+$/, '')
-}
-
 /**
  * Absolute URLs of photos that actually exist on disk (per the image scan).
  * Placeholder artwork and not-yet-supplied files are never advertised in
@@ -41,7 +39,7 @@ function realImages(images: string[] | undefined): string[] {
   const normalized = (images ?? [])
     .map(normalizeImageSrc)
     .filter((src) => src !== PRODUCT_PLACEHOLDER && assetExists(src))
-  return normalized.map((src) => (src.startsWith('http') ? src : `${siteUrl()}${src}`))
+  return normalized.map((src) => (src.startsWith('http') ? src : absoluteUrl(src)))
 }
 
 export async function generateStaticParams() {
@@ -116,7 +114,7 @@ export default async function ProductPage({ params }: Props) {
     getLowStockThreshold(),
   ])
 
-  const productUrl = `${siteUrl()}/${locale}/products/${product.slug}`
+  const productUrl = absoluteUrl(`/${locale}/products/${product.slug}`)
   const inquiry =
     locale === 'ar'
       ? `مرحبًا، عايز أسأل عن: ${pick(product.name, locale)}\n${productUrl}`
@@ -135,23 +133,6 @@ export default async function ProductPage({ params }: Props) {
     ...(subName ? [{ label: pick(subName, locale) }] : []),
     { label: pick(product.name, locale) },
   ]
-
-  const breadcrumbLd = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { name: tn('home'), url: `${siteUrl()}/${locale}` },
-      { name: t('allProducts'), url: `${siteUrl()}/${locale}/products` },
-      { name: pick(category.name, locale), url: `${siteUrl()}/${locale}/products?category=${category.slug}` },
-      ...(subName ? [{ name: pick(subName, locale) }] : []),
-      { name: pick(product.name, locale), url: productUrl },
-    ].map((item, index) => ({
-      '@type': 'ListItem',
-      position: index + 1,
-      name: item.name,
-      ...('url' in item && item.url ? { item: item.url } : {}),
-    })),
-  }
 
   // Structured data is limited to fields that actually exist in the catalogue,
   // and the rating is only published when real approved reviews back it.
@@ -182,7 +163,7 @@ export default async function ProductPage({ params }: Props) {
             price: String(effective),
             priceCurrency: 'EGP',
             url: productUrl,
-            seller: { '@type': 'Organization', name: site.name[locale === 'ar' ? 'ar' : 'en'], url: siteUrl() },
+            seller: { '@type': 'Organization', name: site.name[locale === 'ar' ? 'ar' : 'en'], url: siteBaseUrl() },
             ...(stock.status !== 'unknown'
               ? {
                   availability: stock.available
@@ -206,16 +187,8 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
-      />
-      <script
-        type="application/ld+json"
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
-      />
+      <JsonLd data={jsonLd} />
+      <JsonLd data={breadcrumbJsonLd({ locale, crumbs, selfPath: `/products/${product.slug}` })} />
 
       <Breadcrumb items={crumbs} />
 

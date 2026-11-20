@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { Download, FileArchive, FileText, FolderOpen, MessageCircle } from 'lucide-react'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
-import { pageSocial } from '@/lib/seo'
+import { pageMetadata } from '@/lib/seo'
 import { Container } from '@/components/ui/Container'
 import { CtaBanner } from '@/components/ui/CtaBanner'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -18,15 +18,12 @@ type RequestItem = { title: string; description: string }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
   const t = await getTranslations({ locale, namespace: 'downloads' })
-  return {
+  return pageMetadata({
+    locale,
+    path: '/downloads',
     title: t('eyebrow'),
     description: t('pageDescription'),
-    alternates: {
-      canonical: `/${locale}/downloads`,
-      languages: { en: '/en/downloads', ar: '/ar/downloads', 'x-default': '/en/downloads' },
-    },
-    ...pageSocial({ locale, path: '/downloads', title: t('eyebrow'), description: t('pageDescription') }),
-  }
+  })
 }
 
 export default async function DownloadsPage({ params }: Props) {
