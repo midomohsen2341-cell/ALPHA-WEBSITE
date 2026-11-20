@@ -48,7 +48,15 @@ if (!url || !anonKey) {
 /** Bundled catalogue facts, read from the TS source (no TS loader needed). */
 function bundledProducts() {
   const source = fs.readFileSync('src/data/products.ts', 'utf8')
-  const body = source.slice(source.indexOf('const catalogProducts'), source.indexOf('export const products'))
+  // Stop at the `]` that closes the array: the comments after it talk ABOUT
+  // `status: 'draft'` and used to be read as a fifth draft row.
+  const start = source.indexOf('const catalogProducts')
+  const arrayEnd = source.indexOf('\n]', start)
+  const sliceEnd = arrayEnd > start ? arrayEnd : source.indexOf('export const products')
+  const body = source
+    .slice(start, sliceEnd)
+    // Drop block comments so a documented `status: 'draft'` is never parsed as data.
+    .replace(/\/\*[\s\S]*?\*\//g, '')
   const rows = []
   for (const block of body.split(/\n  \{\n/).slice(1)) {
     const slug = block.match(/slug:\s*'([^']+)'/)?.[1]
