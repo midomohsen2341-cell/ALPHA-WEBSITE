@@ -20,7 +20,10 @@ for (const line of raw.split('\n')) {
   const eqIdx = trimmed.indexOf('=')
   if (eqIdx === -1) continue
   const key = trimmed.substring(0, eqIdx).trim()
-  const val = trimmed.substring(eqIdx + 1).trim()
+  let val = trimmed.substring(eqIdx + 1).trim()
+  if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+    val = val.slice(1, -1)
+  }
   env[key] = val
 }
 
@@ -48,6 +51,14 @@ function isPresent(k) { return k in env && env[k] !== '' }
 
 function checkRequired() {
   let anyFail = false
+
+  // A misspelled secret name (ORDER_TOKEN_SERCET, ...) silently disables the real
+  // variable, so the value nobody reads must never be the only one present.
+  const misspelled = Object.keys(env).filter((key) => /SERCET/i.test(key))
+  if (misspelled.length > 0) {
+    console.log(`INVALID key names (misspelled): ${misspelled.join(', ')}`)
+    anyFail = true
+  }
   for (const k of required) {
     const present = isPresent(k)
     // Print only PRESENT or MISSING
@@ -84,7 +95,10 @@ function checkRequired() {
       const val = env[k]
       // Must be at least 32 chars and not the dev placeholder
       if (val.length < 32) { console.log('  -> INVALID: less than 32 characters'); anyFail = true }
-      if (val.toLowerCase().includes('dev-change-me')) { console.log('  -> INVALID: is the dev placeholder'); anyFail = true }
+      if (val === 'dev-change-me-32-chars-min-alpha-eg' || val.toLowerCase().includes('dev-change-me')) {
+        console.log('  -> INVALID: is the old hardcoded dev placeholder')
+        anyFail = true
+      }
     }
   }
   return anyFail

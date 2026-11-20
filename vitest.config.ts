@@ -10,6 +10,9 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      // `server-only` throws without the react-server condition; under vitest the
+      // importing modules are server code, so a no-op stand-in is enough.
+      'server-only': path.resolve(__dirname, './src/test/server-only.ts'),
     },
   },
 })
