@@ -13,11 +13,38 @@ export type StaffSession = {
   role: StaffRole
 }
 
+/**
+ * Why a signed-in visitor was refused. `role` means the profile is not staff;
+ * `mfa` means it is staff but the session never proved a second factor.
+ */
+export type ForbiddenReason = 'role' | 'mfa'
+
 export type AdminAccess =
   | { status: 'ok'; session: StaffSession }
   | { status: 'anonymous' }
-  | { status: 'forbidden'; email: string | null }
+  | { status: 'forbidden'; email: string | null; reason: ForbiddenReason }
   | { status: 'unconfigured' }
+
+/**
+ * A staff session must also hold a second factor.
+ *
+ * Supabase reports the level of the *current session token*: `aal1` is a
+ * password-only session, `aal2` means a verified TOTP factor was presented.
+ * Reading it from the token (not from a profile column) means a stolen password
+ * cannot open the dashboard, and that deleting the factor immediately
+ * downgrades the session instead of leaving a flag behind.
+ *
+ * Fail closed: if the level cannot be read, the session is not elevated.
+ */
+async function hasSecondFactor(supabase: Awaited<ReturnType<typeof createClient>>): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    if (error) return false
+    return data?.currentLevel === 'aal2'
+  } catch {
+    return false
+  }
+}
 
 /**
  * Reads the signed-in user and their role from `profiles`.
@@ -41,7 +68,13 @@ export async function getAdminAccess(): Promise<AdminAccess> {
       .maybeSingle()
 
     const role = profile?.role
-    if (!isStaffRole(role)) return { status: 'forbidden', email: auth.user.email ?? null }
+    if (!isStaffRole(role)) return { status: 'forbidden', email: auth.user.email ?? null, reason: 'role' }
+
+    // Staff without a verified second factor are treated exactly like
+    // non-staff: no dashboard, no export, no server action.
+    if (!(await hasSecondFactor(supabase))) {
+      return { status: 'forbidden', email: auth.user.email ?? null, reason: 'mfa' }
+    }
 
     return {
       status: 'ok',
