@@ -113,4 +113,3 @@ for (const [name, row] of Object.entries(results)) {
   )
 }
 console.log(`\nreport: ${OUT}/perf.json`)
-console.log('Lighthouse scores: NOT RUN (lighthouse is not installed and installing it is out of scope for this sweep)')

@@ -123,14 +123,12 @@ for (const locale of ['en', 'ar']) {
         await page.setViewportSize({ width, height: 900 })
         const label = `${route.label}-${locale}-${theme}-${width}`
 
+        const predictable = []
         page.on('console', (message) => {
           if (message.type() !== 'error') return
-          const text = message.text()
-          predictable.push({ label, text })
+          predictable.push({ label, text: message.text() })
         })
         page.on('pageerror', (error) => predictable.push({ label, text: `pageerror: ${error.message}` }))
-
-        const predictable = []
         // `networkidle` waits for total silence; a page with one long-lived
         // request (or a slow font) never reports it and the sweep dies after 30s.
         // `load` plus a short settle is enough for a screenshot, and a failing

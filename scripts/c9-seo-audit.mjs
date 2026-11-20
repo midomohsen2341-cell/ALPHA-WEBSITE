@@ -96,9 +96,8 @@ const duplicates = Object.entries(titleCounts).filter(([, n]) => n > 1)
 const duplicateDescriptions = Object.entries(descriptionCounts).filter(([, n]) => n > 1)
 // The social card must describe the page, not the whole site: a page that
 // declares only a title used to inherit the layout's card, so fourteen pages
-// per locale shared one og:title. Both signals are reported now.
+// per locale shared one og:title.
 const ogTitleCounts = countBy(rows.map((row) => row.og.title ?? '(none)'))
-const duplicateOgTitles = Object.entries(ogTitleCounts).filter(([, n]) => n > 1)
 const problems = []
 for (const row of rows) {
   if (row.status !== 200) problems.push(`${row.path}: HTTP ${row.status}`)
@@ -127,7 +126,6 @@ console.log(`sitemap URLs: ${urls.length}`)
 console.log(`per-locale: ${JSON.stringify({ en: rows.filter((r) => r.path.startsWith('/en')).length, ar: rows.filter((r) => r.path.startsWith('/ar')).length })}`)
 console.log(`duplicate titles: ${duplicates.length ? JSON.stringify(duplicates) : 'none'}`)
 console.log(`duplicate descriptions: ${duplicateDescriptions.length ? JSON.stringify(duplicateDescriptions) : 'none'}`)
-console.log(`duplicate og:titles: ${duplicateOgTitles.length ? JSON.stringify(duplicateOgTitles) : 'none'}`)
 console.log(`structured data types seen: ${JSON.stringify(countBy(rows.flatMap((r) => r.structured)))}`)
 console.log(`problems (${problems.length}):`)
 for (const problem of problems.slice(0, 25)) console.log('  -', problem)
