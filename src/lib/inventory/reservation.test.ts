@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   RESERVATION_TTL_MS,
   applyMovement,
+  checkReserve,
   computeAvailable,
   reservationExpired,
   reservationExpiresAt,
+  reservationState,
 } from './ledger'
 
 const level = (onHand: number, reserved = 0) => ({ onHand, reserved })
@@ -54,6 +56,47 @@ describe('reservation lifecycle', () => {
 
   it('does not let on-demand orders reserve when nothing is free', () => {
     expect(applyMovement(level(0), 'reserve', 1)).toEqual({ ok: false, error: 'insufficient_stock' })
+  })
+})
+
+describe('a released reservation is never silently re-reserved', () => {
+  const sequence = (...types: ('reserve' | 'release' | 'sale')[]) => types.map((type) => ({ type }))
+
+  it('reports the state from the last reserve/release/sale', () => {
+    expect(reservationState([])).toBe('none')
+    expect(reservationState(sequence('reserve'))).toBe('active')
+    expect(reservationState(sequence('reserve', 'release'))).toBe('released')
+    expect(reservationState(sequence('reserve', 'release', 'sale'))).toBe('committed')
+  })
+
+  it('refuses a reserve after a release (the old code answered ok)', () => {
+    expect(checkReserve(sequence('reserve', 'release'))).toEqual({
+      ok: false,
+      error: 'reservation_already_released',
+    })
+  })
+
+  it('refuses a reserve on a committed order', () => {
+    expect(checkReserve(sequence('reserve', 'release', 'sale'))).toEqual({ ok: false, error: 'already_committed' })
+  })
+
+  it('still allows the first reserve and its replay while the hold is live', () => {
+    expect(checkReserve([])).toEqual({ ok: true })
+    expect(checkReserve(sequence('reserve'))).toEqual({ ok: true })
+  })
+
+  it('cannot confirm a released order into a sale', () => {
+    const held = applyMovement(level(1), 'reserve', 1)
+    if (!held.ok) throw new Error('reserve failed')
+    const released = applyMovement(held.level, 'release', 1)
+    if (!released.ok) throw new Error('release failed')
+
+    // `confirm_order_stock` releases the hold before selling. Nothing is held, so
+    // that step is refused and the sale never runs: on_hand stays 1.
+    expect(checkReserve(sequence('reserve', 'release')).ok).toBe(false)
+    expect(applyMovement(released.level, 'release', 1)).toEqual({ ok: false, error: 'insufficient_reserved' })
+    expect(released.level).toEqual({ onHand: 1, reserved: 0 })
+    expect(computeAvailable(released.level)).toBe(1)
   })
 })
 

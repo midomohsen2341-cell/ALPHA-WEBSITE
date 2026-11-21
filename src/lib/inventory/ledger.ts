@@ -153,6 +153,40 @@ export function applyMovement(level: StockLevel, type: MovementType, quantity: n
   }
 }
 
+/** The order-level reservation as the ledger sees it, oldest movement first. */
+export type ReservationState = 'none' | 'active' | 'released' | 'committed'
+
+/**
+ * Where an order's hold stands, from the movements recorded for that
+ * (order, product) pair. Mirrors the guard added to `reserve_order_stock` in
+ * migration 20261121000003: a reservation that was released cannot be reserved
+ * again, and a committed order cannot be re-reserved at all.
+ *
+ * `movements` must be in the order they were written (the SQL orders by
+ * `created_at`); the last reserve/release/sale wins.
+ */
+export function reservationState(movements: readonly { type: MovementType }[]): ReservationState {
+  let state: ReservationState = 'none'
+  for (const movement of movements) {
+    if (movement.type === 'reserve') state = 'active'
+    else if (movement.type === 'release') state = 'released'
+    else if (movement.type === 'sale') state = 'committed'
+  }
+  return state
+}
+
+export type ReserveCheck =
+  | { ok: true }
+  | { ok: false; error: 'reservation_already_released' | 'already_committed' }
+
+/** The refusals `reserve_order_stock` returns before it touches a level row. */
+export function checkReserve(movements: readonly { type: MovementType }[]): ReserveCheck {
+  const state = reservationState(movements)
+  if (state === 'committed') return { ok: false, error: 'already_committed' }
+  if (state === 'released') return { ok: false, error: 'reservation_already_released' }
+  return { ok: true }
+}
+
 /** `products.stock`: the floor of available units across every warehouse. */
 export function cacheFromLevels(levels: readonly StockLevel[]): number {
   const total = levels.reduce((sum, level) => sum + computeAvailable(level), 0)

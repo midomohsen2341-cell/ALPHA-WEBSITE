@@ -30,6 +30,7 @@ const KNOWN_ERRORS = [
   'reason_required',
   'order_not_found',
   'already_committed',
+  'reservation_already_released',
   'not_committed',
   'warehouse_not_found',
   'unsupported_movement_type',
