@@ -90,4 +90,89 @@ stock int not null default 0 check (stock >= 0)
 
 ### 0.8 حالة بيئة الاختبار
 
-`.env.staging.local` **مش موجود** على الجهاز وقت التنفيذ. الاختبارات التكاملية (`concurrency.test.ts` وغيرها) بتتعمل `skipIf` وبتشتغل بس لما `STAGING_SUPABASE_URL` و`STAGING_SUPABASE_SERVICE_ROLE_KEY` يكونوا محمّلين من الملف ده حصريًا. اختبارات الوحدة شغالة عادي.
+`.env.staging.local` اتعمل وقت التنفيذ بالمفتاحين المسموحين. الاختبارات التكاملية (`concurrency.test.ts`) بتتعمل `skipIf` وبتشتغل بس لما `RUN_STAGING_CHECKS=1` **وكمان** `STAGING_SUPABASE_URL` و`STAGING_SUPABASE_SERVICE_ROLE_KEY` يكونوا موجودين في الملف ده حصريًا (مفيش أي fallback لمتغيرات الإنتاج). `npx vitest run` العادي مبيمسّش الشبكة.
+
+**نتيجة فحص staging وقت التنفيذ:** `node scripts/inventory-reconcile.mjs` رجع **exit 2** برسالة `Could not find the table 'public.products' in the schema cache` — يعني مشروع staging **لسه فاضي** ومفيش عليه ولا واحدة من الـ 8 migrations الحالية. لازم المرحلة 0 تتخلص (تطبيق الـ 8) قبل أي تطبيق للـ migrations الجديدة، وقبل ما اختبارات التكامل تبقى ذات معنى.
+
+---
+
+## 1. خطة التبديل خطوة بخطوة (expand ثم contract)
+
+الهدف: الكود والـ migration ما ينزلوش في نفس اللحظة، ومفيش لحظة يكون فيها الـ checkout شغال بنصّين.
+
+| # | الخطوة | إزاي نتأكد إنها نجحت |
+|---|---|---|
+| 1 | نسخة/فرع من staging، ثم تطبيق `20261120000001_inventory_core.sql` | الاستعلام في آخر الملف بيشتغل، والجداول موجودة |
+| 2 | تطبيق `20261120000002_inventory_opening_balance.sql` في نافذة قصيرة (الطلبات متوقفة) | `notice` بيطبع cache = ledger، ومفيش exception |
+| 3 | `node scripts/inventory-reconcile.mjs` | `PASS` وكل منتج متطابق |
+| 4 | فحص RLS/grants: `anon` مش قادر يقرأ، `authenticated` غير الأدمن بيقرأ صفر صفوف، والكتابة مرفوضة | استعلامات التحقق في §5 |
+| 5 | نشر الكود على staging و`INVENTORY_LEDGER` لسه مش متظبط | الـ checkout القديم شغال زي ما هو (الـ flag مطفي) |
+| 6 | `INVENTORY_LEDGER=1` على staging | حجز عند الطلب، confirm عند الدفع/COD، release عند الفشل/الإلغاء |
+| 7 | اختبار حقيقي: COD + Paymob sandbox + إلغاء + استرداد بسبب | `stock_movements` فيها reserve/sale/release/sale_return صح |
+| 8 | نفس الخطوات على الإنتاج (migration → reconcile → flag → نشر) | نفس الفحوص |
+| 9 | **contract بعد ثبوت أسبوعين:** شيل المسار القديم (`stock` المطلق و`commit_order_stock`)، وبعدها الـ migration اللي بتحذفهم | `check-no-direct-stock-writes` من غير أي `stock-guard-allow` |
+
+**الترتيب ده مقصود:** الـ migrations additive، والكود الجديد كله خلف `INVENTORY_LEDGER=1`. لو الـ flag اتشال أو الدالة الجديدة مش موجودة، الكود بيرجع للمسار القديم بدل ما يقع.
+
+## 2. خطة rollback
+
+- **أسرع رجوع:**`INVENTORY_LEDGER=0` + إعادة نشر. الكود بيرجع للمسار القديم فورًا، والـ migrations بتفضل موجودة ومش بتأذي (expand).
+- **لأسباب في الداتا:** `scripts/inventory-reconcile.mjs` بيحدد المنتجات المنحرفة بالاسم. التصحيح بحركة `adjustment` **بسبب** عبر `/admin/inventory` — مش بتعديل `products.stock` مباشرة.
+- **ملفات down:**`docs/rollback/*.down.sql` موجودة للمراجعة فقط. مش هتتنفّذ من هنا، وبترفض تشتغل لو فيه حركات غير افتتاحية (حماية من فقدان السجل).
+- **حجز عالق:**`select * from public.release_expired_reservations(50);` كـ service_role، أو انتظار الـ 30 دقيقة + أي جدولة عندك.
+
+## 3. اللي اتنفّذ في هذه المرحلة
+
+| البند | الملف |
+|---|---|
+| جداول المخزن والـ ledger وأنواع الحركة | `supabase/migrations/20261120000001_inventory_core.sql` |
+| الرصيد الافتتاحي مع assertions | `supabase/migrations/20261120000002_inventory_opening_balance.sql` |
+| rollback (مراجعة فقط) | `docs/rollback/2026112000000{1,2}_*.down.sql` |
+| قواعد خالصة | `src/lib/inventory/ledger.ts`, `flag.ts` |
+| wrapper السيرفر للـ RPC | `src/lib/inventory/server.ts` |
+| ربط الـ checkout والـ webhook | `src/lib/commerce/actions.ts`, `src/app/api/payments/paymob/webhook/route.ts` |
+| ربط الأدمن | `src/lib/admin/actions.ts`, `queries.ts`, `src/app/[locale]/admin/inventory/page.tsx`, `ProductForm.tsx`, `products/page.tsx` |
+| اختبارات | `src/lib/inventory/{ledger,reservation,concurrency}.test.ts` |
+| حراسة ومطابقة | `scripts/check-no-direct-stock-writes.mjs`, `scripts/inventory-reconcile.mjs` |
+
+## 4. قرارات اتاخدت من غير سؤال
+
+1. **فهرس الـ idempotency** = `(type, ref_id, product_id)` — `(type, ref_id)` لوحده بيتعارض مع أي طلب فيه أكتر من بند.
+2. **كاش `products.stock` بـ `floor`** لأن العمود int والواجهة بتعرضه لكل الزوار؛ الكسر بيفضل في `stock_levels`.
+3. **TTL من `orders.created_at`** بدل عمود جديد، عشان المرحلة تفضل additive على `orders`.
+4. **`release_expired_reservations(limit)`** كـ RPC بدل cron مدمج — الجدولة مسؤولية النشر، والمستخدم يقدر يناديها من SQL Editor.
+5. **التسوية بـ delta (+/-)** مش قيمة مطلقة، عشان تعديلين متزامنين ما يضيعوش بعض.
+6. **الاسترداد يتطلب سبب**، والإلغاء بيفك الحجز؛ المرتجع الفعلي (`sale_return`) يدوي بعد الفحص.
+7. **مسار `stock` المطلق القديم باقي** خلف الـ flag، وموسوم بـ `stock-guard-allow` — يتشال في خطوة contract.
+8. **الاختبارات التكاملية opt-in** بـ `RUN_STAGING_CHECKS=1` حتى مع وجود المفاتيح، عشان أي `vitest run` عادي ما يكتبش على staging.
+
+---
+
+## 5. نتائج الفحوص (وقت التنفيذ)
+
+| الفحص | الأمر | النتيجة |
+|---|---|---|
+| TypeScript | `npx tsc --noEmit` | ✅ exit 0 |
+| Lint | `npm run lint` | ✅ exit 0 |
+| Unit tests | `npx vitest run` | ✅ 327 passed / 7 skipped (34 ملف) |
+| Build بدون `.env.local` | `npm run build` | ✅ exit 0 |
+| حارس الكتابة المباشرة | `node scripts/check-no-direct-stock-writes.mjs` | ✅ PASS — 277 ملف |
+| `npm run verify -- --skip-runtime` | messages parity + guard + drift | ✅ 3/3 |
+| مطابقة staging | `node scripts/inventory-reconcile.mjs` | ⚠️ exit 2 — staging بدون schema |
+| اختبارات التكامل | تحتاج `RUN_STAGING_CHECKS=1` + schema على staging | ⏸️ skipped |
+
+الـ 7 skipped = 4 في `product-export.integration.test.ts` (بتشتغل بـ `RUN_DB_CHECKS=1`) + 2 staging في `concurrency.test.ts` + 1 مجموعة إضافية.
+
+## 6. استعلامات تحقق RLS (تنفّذها أنت على staging)
+
+```sql
+-- anon / authenticated: لا صلاحية قراءة
+select has_table_privilege('anon', 'public.stock_movements', 'select');            -- false
+select has_table_privilege('anon', 'public.stock_levels', 'select');              -- false
+select has_table_privilege('authenticated', 'public.stock_movements', 'insert');  -- false
+select has_table_privilege('authenticated', 'public.stock_movements', 'update');  -- false
+
+-- دوال definer: service_role فقط
+select has_function_privilege('anon', 'public.apply_stock_movement(uuid, stock_movement_type, numeric, uuid, numeric, text, uuid, text, uuid)', 'execute'); -- false
+select has_function_privilege('service_role', 'public.adjust_stock(uuid, numeric, text, uuid, uuid)', 'execute'); -- true
+```
