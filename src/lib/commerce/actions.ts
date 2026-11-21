@@ -137,6 +137,30 @@ async function resolveItems(
 }
 
 
+/**
+ * One cart line per product.
+ *
+ * Two entries for the same slug used to become two `order_items` rows. The
+ * ledger's idempotency key is (type, ref_id, product_id), so the reservation
+ * only ever covered the first line and the order silently held half of what the
+ * shopper asked for. Aggregating here also makes the cached stock check and the
+ * RPC look at the same total.
+ */
+function mergeLines(items: CartItem[]): CartItem[] {
+  const order: string[] = []
+  const bySlug = new Map<string, CartItem>()
+  for (const item of items) {
+    const existing = bySlug.get(item.slug)
+    if (!existing) {
+      bySlug.set(item.slug, { ...item })
+      order.push(item.slug)
+      continue
+    }
+    bySlug.set(item.slug, { ...existing, quantity: existing.quantity + item.quantity })
+  }
+  return order.map((slug) => bySlug.get(slug) as CartItem)
+}
+
 export type PlaceOrderResult =
   | { ok: true; orderId: string; orderNumber: string; accessToken: string; redirectUrl?: string }
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> }
@@ -179,10 +203,11 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   const admin = createAdminClient()
   const resolved = await resolveItems(admin, v.items)
   if (!resolved.ok) return { ok: false, error: resolved.error }
-  const stockCheck = validateStock(resolved.items)
+  const resolvedItems = mergeLines(resolved.items)
+  const stockCheck = validateStock(resolvedItems)
   if (!stockCheck.ok) return { ok: false, error: 'stock' }
 
-  const subtotal = cartSubtotal(resolved.items)
+  const subtotal = cartSubtotal(resolvedItems)
   const shipping = await getShippingQuote(v.governorate, subtotal)
   if (!shipping.ok) return { ok: false, error: shipping.error }
   if (v.couponCode) {
@@ -198,7 +223,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   let userId: string | null = null
   try { const supabase = await createClient(); const { data } = await supabase.auth.getUser(); userId = data.user?.id || null } catch {}
 
-  const { data: prodRows } = await admin.from('products').select('id,slug').in('slug', resolved.items.map((i) => i.slug))
+  const { data: prodRows } = await admin.from('products').select('id,slug').in('slug', resolvedItems.map((i) => i.slug))
   const idBySlug = new Map((prodRows || []).map((p: any) => [p.slug, p.id]))
   const isCod = v.paymentMethod === 'cod'
   const { data: order, error: oerr } = await admin.from('orders').insert({
@@ -210,7 +235,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   }).select('id,order_number').single()
   if (oerr || !order) return { ok: false, error: 'create_order' }
 
-  const itemsPayload = resolved.items.map((i) => ({
+  const itemsPayload = resolvedItems.map((i) => ({
     order_id: order.id, product_id: idBySlug.get(i.slug) || null, product_slug: i.slug, name: i.name, sku: i.sku || null,
     unit_price: effectiveUnitPrice(i), quantity: i.quantity, line_total: effectiveUnitPrice(i) * i.quantity,
   }))
