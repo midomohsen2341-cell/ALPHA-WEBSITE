@@ -1,0 +1,1053 @@
+/**
+ * Staging end-to-end harness for the inventory ledger (phase 1).
+ *
+ *   STAGING_CONFIRM=alpha-staging node scripts/staging-e2e.mjs preflight
+ *   STAGING_CONFIRM=alpha-staging node scripts/staging-e2e.mjs a
+ *   ...  c | d | e | f | g | h | i | j-setup | j-verify | k | legacy | rls | all
+ *
+ * Safety rules baked in, in this order:
+ *
+ *   1. Credentials come from `.env.staging.local` only. `.env.local` and
+ *      `.env.production` are opened for one purpose: to learn their Supabase
+ *      URL, so this script can refuse to run against a project that is also
+ *      configured as production. Every other line of those files is dropped
+ *      before it is looked at — no production key is ever read into a variable.
+ *   2. `STAGING_CONFIRM=alpha-staging` must be set in the process environment.
+ *      A file cannot grant that; a human has to type it.
+ *   3. This script never runs DDL, never runs arbitrary SQL and never writes
+ *      `products.stock` directly. It writes orders the way `placeOrder` does
+ *      and it moves stock only through the ledger RPCs.
+ *
+ * Why orders are created here instead of by calling the server action: the
+ * harness runs outside Next, and `placeOrder` reads `headers()` (rate limit)
+ * which only exists inside a request. So `createOrderLikePlaceOrder` below
+ * repeats the same steps in the same order as
+ * `src/lib/commerce/actions.ts` (resolve items -> cached stock check -> insert
+ * order -> insert items -> reserve -> confirm/release), against the same RPCs
+ * and the same tables. The differences are called out where they matter.
+ *
+ * Exit codes: 0 every check passed, 1 something failed, 2 configuration
+ * refused, 3 blocked (missing key / missing staging fixture).
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { createClient } from '@supabase/supabase-js'
+
+/* -------------------------------------------------------------------------- */
+/* 0. Guard                                                                   */
+/* -------------------------------------------------------------------------- */
+
+const STAGING_FILE = '.env.staging.local'
+const URL_ONLY_FILES = ['.env.local', '.env.production', '.env.production.local']
+const CONFIRM = 'alpha-staging'
+
+function parseEnvFile(file) {
+  const abs = path.resolve(process.cwd(), file)
+  if (!fs.existsSync(abs)) return null
+  const env = {}
+  for (const raw of fs.readFileSync(abs, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const at = line.indexOf('=')
+    if (at < 1) continue
+    env[line.slice(0, at).trim()] = line.slice(at + 1).trim().replace(/^['"]|['"]$/g, '')
+  }
+  return env
+}
+
+/**
+ * Reads only the Supabase URL lines of a file and throws the rest away.
+ * The values of every other variable are never assigned to anything.
+ */
+function supabaseUrlsOnly(file) {
+  const abs = path.resolve(process.cwd(), file)
+  if (!fs.existsSync(abs)) return []
+  const urls = []
+  for (const raw of fs.readFileSync(abs, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const at = line.indexOf('=')
+    if (at < 1) continue
+    const name = line.slice(0, at).trim()
+    if (!/SUPABASE_URL$/i.test(name)) continue
+    const value = line.slice(at + 1).trim().replace(/^['"]|['"]$/g, '')
+    if (value) urls.push({ file, name, origin: originOf(value) })
+  }
+  return urls
+}
+
+function originOf(value) {
+  try {
+    return new URL(value).origin.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+function refuse(message) {
+  console.error(`REFUSED: ${message}`)
+  console.error('Nothing was contacted and nothing was changed.')
+  process.exit(2)
+}
+
+const staging = parseEnvFile(STAGING_FILE)
+const stagingUrl = staging?.STAGING_SUPABASE_URL ?? ''
+const stagingKey = staging?.STAGING_SUPABASE_SERVICE_ROLE_KEY ?? ''
+const anonKey = staging?.STAGING_SUPABASE_ANON_KEY ?? ''
+
+if (!stagingUrl || !stagingKey) {
+  refuse(
+    `missing STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY in ${STAGING_FILE}. ` +
+      'Create that git-ignored file; this script never falls back to .env.local.',
+  )
+}
+if (!/^https?:\/\//i.test(stagingUrl)) refuse(`STAGING_SUPABASE_URL in ${STAGING_FILE} is not an http(s) URL.`)
+
+const stagingOrigin = originOf(stagingUrl)
+if (!stagingOrigin) refuse('could not normalise the staging URL.')
+
+const productionOrigins = []
+for (const file of URL_ONLY_FILES) for (const entry of supabaseUrlsOnly(file)) productionOrigins.push(entry)
+const clash = productionOrigins.find((entry) => entry.origin === stagingOrigin)
+if (clash) {
+  refuse(
+    `the staging URL is the same project as ${clash.name} in ${clash.file}. ` +
+      'This harness must never touch a project that is also configured as production.',
+  )
+}
+
+if ((process.env.STAGING_CONFIRM ?? '').trim() !== CONFIRM) {
+  refuse(
+    `STAGING_CONFIRM must be "${CONFIRM}" in the process environment. ` +
+      'Set it inline for the command; do not add it to a file.',
+  )
+}
+
+console.log(`staging project accepted: ${stagingOrigin} (from ${STAGING_FILE})`)
+console.log(
+  productionOrigins.length
+    ? `checked against ${productionOrigins.length} production URL entr(ies) in ${URL_ONLY_FILES.join(', ')}`
+    : `no production URL entries found in ${URL_ONLY_FILES.join(', ')} (nothing to collide with)`,
+)
+
+/* -------------------------------------------------------------------------- */
+/* Infrastructure                                                             */
+/* -------------------------------------------------------------------------- */
+
+const db = createClient(stagingUrl, stagingKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+const TEST_SLUG = process.env.STAGING_TEST_PRODUCT_SLUG || 'stg-test-product'
+const PRODUCT_ID_OVERRIDE = (process.env.STAGING_TEST_PRODUCT_ID || '').trim()
+const GOVERNORATE = 'cairo'
+
+const results = []
+function check(name, ok, detail = '') {
+  results.push({ name, ok: Boolean(ok), detail })
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  — ${detail}` : ''}`)
+}
+function info(line) {
+  console.log(`      ${line}`)
+}
+function summarize() {
+  const failed = results.filter((r) => !r.ok)
+  console.log(`\nRESULT ${results.length - failed.length}/${results.length} checks passed`)
+  if (failed.length) {
+    for (const f of failed) console.error(`  FAILED: ${f.name}${f.detail ? ` — ${f.detail}` : ''}`)
+  }
+  // A mode that reported BLOCKED (3) keeps that code so a partial run is never
+  // mistaken for a green one.
+  if (process.exitCode !== 3) process.exitCode = failed.length ? 1 : 0
+}
+
+/** PostgREST error -> the stable code our server wrapper would report. */
+function codeOf(error) {
+  const text = String(error?.message ?? error ?? '').trim()
+  const known = [
+    'insufficient_stock',
+    'insufficient_reserved',
+    'insufficient_on_hand',
+    'reserved_exceeds_on_hand',
+    'quantity_required',
+    'quantity_must_be_positive',
+    'reason_required',
+    'order_not_found',
+    'not_committed',
+    'warehouse_not_found',
+    'unsupported_movement_type',
+  ]
+  return known.find((k) => text.includes(k)) ?? (text || 'unknown')
+}
+
+async function rpc(name, args) {
+  const { data, error } = await db.rpc(name, args)
+  if (error) return { ok: false, error: codeOf(error), raw: error.message }
+  // jsonb-returning RPCs
+  if (data && typeof data === 'object' && !Array.isArray(data) && 'ok' in data) {
+    if (data.ok !== true) return { ok: false, error: codeOf(data.error) }
+    return { ok: true, ...data, data }
+  }
+  return { ok: true, data }
+}
+
+async function must(label, promise) {
+  const out = await promise
+  if (out?.error) throw new Error(`${label}: ${out.error.message ?? out.error}`)
+  return out?.data
+}
+
+let product = null
+async function loadProduct() {
+  if (product) return product
+  const { data, error } = await db
+    .from('products')
+    .select('id,slug,sku,name,price,discount_percent,stock,status')
+    .eq('slug', TEST_SLUG)
+    .maybeSingle()
+  if (error) throw new Error(`products: ${error.message}`)
+  if (!data) throw new Error(`staging product "${TEST_SLUG}" not found — cannot run the harness`)
+  if (PRODUCT_ID_OVERRIDE && PRODUCT_ID_OVERRIDE !== data.id) {
+    throw new Error(`STAGING_TEST_PRODUCT_ID=${PRODUCT_ID_OVERRIDE} does not match slug ${TEST_SLUG} (${data.id})`)
+  }
+  product = data
+  return product
+}
+
+/** Sum of every stock_levels row for a product, plus the cached int column. */
+async function snapshot(productId) {
+  const { data, error } = await db
+    .from('stock_levels')
+    .select('on_hand,reserved,warehouse_id')
+    .eq('product_id', productId)
+  if (error) throw new Error(`stock_levels: ${error.message}`)
+  const onHand = (data ?? []).reduce((s, r) => s + Number(r.on_hand), 0)
+  const reserved = (data ?? []).reduce((s, r) => s + Number(r.reserved), 0)
+  const { data: p } = await db.from('products').select('stock').eq('id', productId).maybeSingle()
+  return {
+    onHand: round(onHand),
+    reserved: round(reserved),
+    available: round(onHand - reserved),
+    rows: (data ?? []).length,
+    cache: Number(p?.stock ?? NaN),
+  }
+}
+
+function round(n) {
+  return Math.round(Number(n) * 1000) / 1000
+}
+
+async function movements(refId) {
+  const { data, error } = await db
+    .from('stock_movements')
+    .select('id,type,quantity,ref_type,ref_id,reason,created_at')
+    .eq('ref_id', refId)
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(`stock_movements: ${error.message}`)
+  return data ?? []
+}
+
+function tally(list) {
+  const out = {}
+  for (const m of list) out[m.type] = (out[m.type] ?? 0) + 1
+  return out
+}
+function describe(list) {
+  return list.map((m) => `${m.type} ${m.quantity}`).join(', ') || 'none'
+}
+
+/* -------------------------------------------------------------------------- */
+/* Order creation, mirroring src/lib/commerce/actions.ts                      */
+/* -------------------------------------------------------------------------- */
+
+function orderNumber() {
+  return `E2E-${new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14)}-${Math.random()
+    .toString(36)
+    .slice(2, 7)
+    .toUpperCase()}`
+}
+
+async function shippingFor(subtotal) {
+  let rate = 85
+  let freeThreshold = 5000
+  const { data: setting } = await db.from('settings').select('value').eq('key', 'commerce').maybeSingle()
+  const v = setting?.value?.freeShippingThreshold
+  if (typeof v === 'number') freeThreshold = v
+  const { data } = await db
+    .from('shipping_rates')
+    .select('rate,estimated_days_min,estimated_days_max')
+    .eq('governorate', GOVERNORATE)
+    .is('city', null)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (data) rate = Number(data.rate)
+  if (subtotal >= freeThreshold) rate = 0
+  return rate
+}
+
+/**
+ * The exact inventory-relevant part of `placeOrder`. `ledger: false` keeps the
+ * legacy branch (products.stock via commit_order_stock) so step 3's flag-off
+ * comparison uses the same code.
+ */
+async function createOrderLikePlaceOrder({ items, paymentMethod = 'cod', ledger = true, label = '' }) {
+  const admin = db
+  const slugs = items.map((i) => i.slug)
+  const { data: rows, error } = await admin
+    .from('products')
+    .select('id,slug,sku,name,price,discount_percent,stock,status')
+    .in('slug', slugs)
+    .eq('status', 'published')
+  if (error) return { ok: false, error: 'products' }
+  const bySlug = new Map((rows ?? []).map((p) => [p.slug, p]))
+
+  const resolved = []
+  for (const item of items) {
+    const p = bySlug.get(item.slug)
+    if (!p) return { ok: false, error: 'product_missing' }
+    const unit = round(Number(p.price) * (1 - Number(p.discount_percent ?? 0) / 100))
+    resolved.push({
+      productId: p.id,
+      slug: p.slug,
+      name: p.name,
+      sku: p.sku || null,
+      quantity: item.quantity,
+      unitPrice: unit,
+      stock: typeof p.stock === 'number' ? p.stock : undefined,
+    })
+  }
+
+  // validateStock(): the cached fast path. The RPC is the authority.
+  for (const line of resolved) {
+    if (typeof line.stock === 'number' && line.stock >= 0 && line.quantity > line.stock) {
+      return { ok: false, error: 'stock', stage: 'cached_stock', line: line.slug }
+    }
+  }
+
+  const subtotal = round(resolved.reduce((s, l) => s + l.unitPrice * l.quantity, 0))
+  const shipping = await shippingFor(subtotal)
+
+  const { data: order, error: oerr } = await admin
+    .from('orders')
+    .insert({
+      order_number: orderNumber(),
+      user_id: null,
+      status: 'pending',
+      payment_method: paymentMethod,
+      payment_status: 'pending',
+      customer_name: 'E2E Harness',
+      customer_email: null,
+      customer_phone: '+201000000000',
+      governorate: GOVERNORATE,
+      city: 'Cairo',
+      street: 'Harness street 1',
+      shipping_notes: label ? `e2e: ${label}` : 'e2e',
+      subtotal,
+      discount_amount: 0,
+      shipping_cost: shipping,
+      total: round(subtotal + shipping),
+      coupon_code: null,
+      locale: 'en',
+    })
+    .select('id,order_number')
+    .single()
+  if (oerr || !order) return { ok: false, error: `create_order: ${oerr?.message ?? 'no row'}` }
+
+  const { error: ierr } = await admin.from('order_items').insert(
+    resolved.map((l) => ({
+      order_id: order.id,
+      product_id: l.productId,
+      product_slug: l.slug,
+      name: l.name,
+      sku: l.sku,
+      unit_price: l.unitPrice,
+      quantity: l.quantity,
+      line_total: round(l.unitPrice * l.quantity),
+    })),
+  )
+  if (ierr) {
+    await admin.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', order.id)
+    return { ok: false, error: 'create_items' }
+  }
+
+  const base = { orderId: order.id, orderNumber: order.order_number, subtotal, resolved }
+
+  if (ledger) {
+    const reserved = await rpc('reserve_order_stock', { p_order_id: order.id })
+    if (!reserved.ok) {
+      await admin.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', order.id)
+      return { ok: false, error: 'stock', stage: 'reserve', ledgerError: reserved.error, ...base }
+    }
+  }
+
+  if (paymentMethod === 'cod') {
+    if (ledger) {
+      const committed = await rpc('confirm_order_stock', { p_order_id: order.id })
+      if (!committed.ok) {
+        await rpc('release_order_stock', { p_order_id: order.id, p_reason: 'COD confirmation failed' })
+        await admin.from('orders').update({ status: 'cancelled', payment_status: 'failed' }).eq('id', order.id)
+        return { ok: false, error: 'stock_commit', ...base }
+      }
+    } else {
+      const { data: commit } = await admin.rpc('commit_order_stock', { p_order_id: order.id })
+      if (commit && commit.ok === false) {
+        await admin.from('orders').update({ status: 'cancelled', payment_status: 'failed' }).eq('id', order.id)
+        return { ok: false, error: 'stock_commit', ...base }
+      }
+    }
+    await admin.from('orders').update({ status: 'confirmed' }).eq('id', order.id).eq('status', 'pending')
+    await admin.from('order_status_history').insert({
+      order_id: order.id,
+      from_status: 'pending',
+      to_status: 'confirmed',
+      note: 'COD order placed (e2e)',
+      actor: 'system',
+    })
+  } else {
+    await admin.from('order_status_history').insert({
+      order_id: order.id,
+      from_status: null,
+      to_status: 'pending',
+      note: 'Awaiting payment (e2e)',
+      actor: 'system',
+    })
+  }
+  return { ok: true, ...base }
+}
+
+async function order(orderId) {
+  const { data } = await db.from('orders').select('*').eq('id', orderId).maybeSingle()
+  return data
+}
+async function cancelOrder(orderId, note) {
+  await db.from('orders').update({ status: 'cancelled' }).eq('id', orderId)
+  return rpc('release_order_stock', { p_order_id: orderId, p_reason: note })
+}
+
+/** Seed +3 the way the task asks: through adjust_stock, with a reason. */
+async function seedUnits(n = 3) {
+  const p = await loadProduct()
+  const before = await snapshot(p.id)
+  const out = await rpc('adjust_stock', {
+    p_product_id: p.id,
+    p_quantity: n,
+    p_reason: 'e2e seed',
+    p_warehouse_id: null,
+    p_created_by: null,
+  })
+  const after = await snapshot(p.id)
+  return { ok: out.ok, error: out.error, before, after, movementId: out.data }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Modes                                                                      */
+/* -------------------------------------------------------------------------- */
+
+const modes = {}
+
+modes.preflight = async () => {
+  console.log('\n== preflight (read-only) ==')
+
+  const { error: tableError } = await db.from('stock_levels').select('product_id').limit(1)
+  if (tableError) {
+    console.log(`BLOCKED: stock_levels is not readable (${tableError.message})`)
+    console.log('The phase-1 migration is probably not applied on staging; nothing else can run.')
+    process.exitCode = 3
+    return
+  }
+  check('ledger tables are present on staging', true)
+
+  const { data: warehouses } = await db.from('warehouses').select('id,code,is_default,is_active')
+  const def = (warehouses ?? []).find((w) => w.is_default && w.is_active)
+  check('a default active warehouse exists', Boolean(def), `${(warehouses ?? []).length} warehouse row(s)`)
+  if (def) info(`default warehouse: code=${def.code} id=${def.id}`)
+
+  const { data: settings } = await db.from('settings').select('key,value')
+  const commerce = (settings ?? []).find((s) => s.key === 'commerce')
+  check('settings.commerce exists', Boolean(commerce), commerce ? JSON.stringify(commerce.value) : 'missing')
+  if (!commerce) {
+    info('until it exists, getShippingQuote falls back to freeShippingThreshold=5000.')
+    info('suggested (you run it):')
+    info(
+      "  insert into public.settings (key, value) values ('commerce', '{\"freeShippingThreshold\":5000}'::jsonb) " +
+        'on conflict (key) do nothing;',
+    )
+  }
+
+  const { data: rates } = await db.from('shipping_rates').select('governorate,city,rate,is_active')
+  const govRates = (rates ?? []).filter((r) => r.city === null && r.is_active)
+  info(`active governorate rates: ${govRates.map((r) => `${r.governorate}=${r.rate}`).join(', ') || 'none'}`)
+  info(`all rate governorates: ${[...new Set((rates ?? []).map((r) => `${r.governorate}/${r.city ?? 'null'}`))].join(', ')}`)
+  check(
+    `an active shipping rate exists for "${GOVERNORATE}"`,
+    govRates.some((r) => r.governorate === GOVERNORATE),
+    `${govRates.length} active governorate rate(s) of ${(rates ?? []).length} row(s)`,
+  )
+  if (!govRates.some((r) => r.governorate === GOVERNORATE)) {
+    info('required columns: governorate text, city text null, rate numeric, estimated_days_min int,')
+    info('                  estimated_days_max int (>= min), is_active bool')
+    info('suggested (you run it):')
+    info(
+      `  insert into public.shipping_rates (governorate, city, rate, estimated_days_min, estimated_days_max, is_active) ` +
+        `values ('${GOVERNORATE}', null, 85, 2, 5, true) on conflict (governorate, city) do nothing;`,
+    )
+  }
+
+  const p = await loadProduct()
+  info(`test product: ${p.slug} id=${p.id} status=${p.status} cache.stock=${p.stock}`)
+  const snap = await snapshot(p.id)
+  info(
+    `ledger: on_hand=${snap.onHand} reserved=${snap.reserved} available=${snap.available} ` +
+      `levels_rows=${snap.rows} cache=${snap.cache}`,
+  )
+  check('test product is published', p.status === 'published')
+  check('cache matches the ledger for the test product', snap.cache === Math.max(0, Math.floor(snap.available)))
+
+  const { data: zero } = await db.from('products').select('id,slug,stock,status').eq('stock', 0).limit(5)
+  info(`zero-stock products available for scenario G: ${(zero ?? []).map((z) => z.slug).join(', ') || 'none'}`)
+  const { data: published } = await db
+    .from('products')
+    .select('slug,stock,fulfillment_mode')
+    .eq('status', 'published')
+    .order('stock', { ascending: false })
+    .limit(15)
+  for (const row of published ?? []) info(`  product ${row.slug} stock=${row.stock} mode=${row.fulfillment_mode}`)
+
+  check('STAGING_SUPABASE_ANON_KEY present for the RLS check', Boolean(anonKey), anonKey ? 'yes' : 'missing')
+}
+
+modes.seed = async () => {
+  console.log('\n== seed (+3 units through adjust_stock) ==')
+  const out = await seedUnits(3)
+  check('adjust_stock +3 accepted', out.ok, out.error ?? `movement ${out.movementId}`)
+  info(`on_hand ${out.before.onHand} -> ${out.after.onHand}; cache ${out.before.cache} -> ${out.after.cache}`)
+  check('cache follows the ledger', out.after.cache === Math.floor(out.after.available), `cache=${out.after.cache}`)
+}
+
+modes.a = async () => {
+  console.log('\n== A: COD order for one unit ==')
+  const p = await loadProduct()
+  const before = await snapshot(p.id)
+  const res = await createOrderLikePlaceOrder({ items: [{ slug: p.slug, quantity: 1 }], paymentMethod: 'cod', label: 'A' })
+  check('order created', res.ok, res.ok ? `order ${res.orderNumber}` : String(res.error ?? res.ledgerError))
+  if (!res.ok) return
+  const o = await order(res.orderId)
+  const moves = await movements(res.orderId)
+  const after = await snapshot(p.id)
+  info(`ledger movement(s): ${describe(moves)}`)
+  info(`before on_hand=${before.onHand} reserved=${before.reserved} | after on_hand=${after.onHand} reserved=${after.reserved} cache=${after.cache}`)
+  info(`order status=${o.status} payment=${o.payment_status}/${o.payment_method} stock_committed=${o.stock_committed}`)
+
+  const t = tally(moves)
+  check('one reserve movement', t.reserve === 1)
+  check('one release movement (confirm turns the hold into a sale)', t.release === 1)
+  check('one sale movement', t.sale === 1)
+  check('no other movement type', Object.keys(t).every((k) => ['reserve', 'release', 'sale'].includes(k)))
+  check('available dropped by exactly 1', round(before.available - after.available) === 1, `${before.available} -> ${after.available}`)
+  check('reserved back to 0', after.reserved === 0, `reserved=${after.reserved}`)
+  check('orders.stock_committed = true', o.stock_committed === true)
+  check('cache.stock = floor(available)', after.cache === Math.floor(after.available), `cache=${after.cache}`)
+
+  // B: replay the confirmation.
+  console.log('\n== B: replay confirm_order_stock on the same order ==')
+  const replay = await rpc('confirm_order_stock', { p_order_id: res.orderId })
+  const moves2 = await movements(res.orderId)
+  const after2 = await snapshot(p.id)
+  check('replay reports ok', replay.ok, JSON.stringify(replay.data ?? replay.error))
+  check('replay reports idempotent=true', replay.ok && replay.data?.idempotent === true)
+  check('no new movement on replay', moves2.length === moves.length, `${moves.length} -> ${moves2.length}`)
+  check('stock unchanged on replay', after2.onHand === after.onHand && after2.cache === after.cache)
+
+  console.log(`  ORDER_A=${res.orderId}`)
+}
+
+modes.c = async () => {
+  console.log('\n== C: cancel an unpaid (card, pending) order ==')
+  const p = await loadProduct()
+  const before = await snapshot(p.id)
+  const created = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 1 }],
+    paymentMethod: 'paymob_card',
+    label: 'C',
+  })
+  check('pending card order created', created.ok, created.ok ? created.orderNumber : String(created.error))
+  if (!created.ok) return
+  const held = await snapshot(p.id)
+  check('reservation is held', held.reserved === round(before.reserved + 1), `reserved=${held.reserved}`)
+  check('available dropped while held', round(before.available - held.available) === 1)
+
+  // The admin cancel path (src/lib/admin/actions.ts) sets the status and then
+  // releases through the same RPC.
+  const released = await cancelOrder(created.orderId, 'Order cancelled by admin (e2e)')
+  const after = await snapshot(p.id)
+  const moves = await movements(created.orderId)
+  info(`movement(s): ${describe(moves)}`)
+  check('release succeeded', released.ok, released.error ?? '')
+  check('reserved back to 0', after.reserved === 0, `reserved=${after.reserved}`)
+  check('available restored', after.available === before.available, `${before.available} -> ${after.available}`)
+  check('exactly one reserve + one release', tally(moves).reserve === 1 && tally(moves).release === 1 && !tally(moves).sale)
+  console.log(`  ORDER_C=${created.orderId}`)
+}
+
+modes.d = async () => {
+  console.log('\n== D: two concurrent COD orders for the last unit ==')
+  const p = await loadProduct()
+  const start = await snapshot(p.id)
+  // Drain to exactly one available unit through the ledger, remembering how
+  // much was removed so the harness can put it back at the end.
+  const drain = start.available - 1
+  if (drain > 0) {
+    const out = await rpc('adjust_stock', {
+      p_product_id: p.id,
+      p_quantity: -drain,
+      p_reason: 'e2e D: drain to one unit',
+      p_warehouse_id: null,
+      p_created_by: null,
+    })
+    if (!out.ok) {
+      check('drain to one available unit', false, out.error)
+      return
+    }
+  }
+  if (start.available < 1) {
+    const seed = await seedUnits(1)
+    check('topped up one unit for scenario D', seed.ok, seed.error ?? '')
+  }
+  const ready = await snapshot(p.id)
+  info(`available before the race: ${ready.available}`)
+  check('exactly one unit is available', ready.available === 1)
+
+  // Two requests, both reading the cache as plenty; only the RPC decides.
+  const mk = (label) =>
+    createOrderLikePlaceOrder({ items: [{ slug: p.slug, quantity: 1 }], paymentMethod: 'cod', label }).then((r) => ({
+      label,
+      ...r,
+    }))
+  const [r1, r2] = await Promise.all([mk('D-1'), mk('D-2')])
+  const winners = [r1, r2].filter((r) => r.ok)
+  const losers = [r1, r2].filter((r) => !r.ok)
+  info(`D-1 => ${r1.ok ? 'ok' : `${r1.error}/${r1.ledgerError ?? ''}`}  D-2 => ${r2.ok ? 'ok' : `${r2.error}/${r2.ledgerError ?? ''}`}`)
+  check('exactly one order succeeded', winners.length === 1, `${winners.length} winner(s)`)
+  check('the loser was rejected with an out-of-stock code', losers.length === 1 && losers[0].error === 'stock', losers[0]?.ledgerError ?? losers[0]?.error ?? '')
+  if (losers[0]?.orderId) {
+    const loserOrder = await order(losers[0].orderId)
+    check('the rejected order was cancelled, not left pending', loserOrder?.status === 'cancelled', loserOrder?.status)
+    const loserMoves = await movements(losers[0].orderId)
+    check('the rejected order has no ledger movement', loserMoves.length === 0, describe(loserMoves))
+    console.log(`  ORDER_D_LOSER=${losers[0].orderId}`)
+  }
+  const after = await snapshot(p.id)
+  check('no negative on_hand', after.onHand >= 0, `on_hand=${after.onHand}`)
+  check('no negative reserved', after.reserved >= 0, `reserved=${after.reserved}`)
+  check('available is 0 after the race', after.available === 0, `available=${after.available}`)
+  if (winners[0]) {
+    const wmoves = await movements(winners[0].orderId)
+    check('the winner produced exactly reserve+release+sale', wmoves.length === 3, describe(wmoves))
+    console.log(`  ORDER_D_WINNER=${winners[0].orderId}`)
+  }
+  // Put the drained units back so later scenarios have stock.
+  if (drain > 0) {
+    const restore = await rpc('adjust_stock', {
+      p_product_id: p.id,
+      p_quantity: drain,
+      p_reason: 'e2e D: restore drained units',
+      p_warehouse_id: null,
+      p_created_by: null,
+    })
+    check('drained units restored', restore.ok, restore.error ?? '')
+  }
+}
+
+modes.e = async () => {
+  console.log('\n== E: order for more than is available (all-or-nothing) ==')
+  const p = await loadProduct()
+  const seed = await seedUnits(1)
+  check('seeded 1 unit', seed.ok, seed.error ?? '')
+  const before = await snapshot(p.id)
+  const want = Math.max(2, Math.ceil(before.available) + 2)
+  const res = await createOrderLikePlaceOrder({ items: [{ slug: p.slug, quantity: want }], paymentMethod: 'cod', label: 'E' })
+  const after = await snapshot(p.id)
+  info(`asked for ${want}, available was ${before.available}`)
+  check('order rejected', !res.ok, res.ok ? 'it succeeded!' : `error=${res.error} stage=${res.stage ?? ''}`)
+  check('no reservation left behind', after.reserved === before.reserved, `${before.reserved} -> ${after.reserved}`)
+  check('on_hand untouched', after.onHand === before.onHand)
+  if (res.orderId) {
+    const moves = await movements(res.orderId)
+    check('no ledger movement for the rejected order', moves.length === 0, describe(moves))
+    const o = await order(res.orderId)
+    check('rejected order is cancelled', o?.status === 'cancelled', o?.status)
+    console.log(`  ORDER_E=${res.orderId}`)
+  }
+}
+
+modes.f = async () => {
+  console.log('\n== F: two lines, the second one short ==')
+  const p = await loadProduct()
+  const { data: others } = await db
+    .from('products')
+    .select('id,slug,stock,status')
+    .eq('status', 'published')
+    .neq('id', p.id)
+    .gt('stock', 0)
+    .limit(1)
+  if (!others?.length) {
+    console.log('BLOCKED: needs a second published product with stock > 0 to be the short line.')
+    console.log('Nothing was written. Tell the harness which slug to use via E2E_SECOND_SLUG.')
+    process.exitCode = 3
+    return
+  }
+  const second = others[0]
+  const before = await snapshot(p.id)
+  const secondBefore = await snapshot(second.id)
+  const res = await createOrderLikePlaceOrder({
+    items: [
+      { slug: p.slug, quantity: 1 },
+      { slug: second.slug, quantity: Math.ceil(secondBefore.available) + 5 },
+    ],
+    paymentMethod: 'cod',
+    label: 'F',
+  })
+  const after = await snapshot(p.id)
+  info(`lines: ${p.slug} x1 (fine), ${second.slug} x${Math.ceil(secondBefore.available) + 5} (short)`)
+  check('order rejected', !res.ok, res.ok ? 'it succeeded!' : `error=${res.error}`)
+  check('first line not reserved', after.reserved === before.reserved, `reserved=${after.reserved}`)
+  check('first line on_hand untouched', after.onHand === before.onHand)
+  if (res.orderId) {
+    const moves = await movements(res.orderId)
+    check('no partial movement', moves.length === 0, describe(moves))
+    console.log(`  ORDER_F=${res.orderId}`)
+  }
+}
+
+modes.g = async () => {
+  console.log('\n== G: zero-stock product ==')
+  const p = await loadProduct()
+  const { data: zero } = await db.from('products').select('id,slug,stock,status').eq('stock', 0).limit(1)
+  let target = zero?.[0] ?? null
+  let restored = null
+  if (!target) {
+    // No zero-stock product exists; empty the test product through the ledger,
+    // remembering the exact amount so it can go back unchanged.
+    const before = await snapshot(p.id)
+    if (before.available !== 0) {
+      const drain = await rpc('adjust_stock', {
+        p_product_id: p.id,
+        p_quantity: -before.available,
+        p_reason: 'e2e G: temporarily empty the product',
+        p_warehouse_id: null,
+        p_created_by: null,
+      })
+      if (!drain.ok) {
+        check('emptied the product through the ledger', false, drain.error)
+        return
+      }
+      restored = before.available
+    }
+    target = { id: p.id, slug: p.slug, stock: 0, status: p.status }
+    info(`no zero-stock product found; ${p.slug} was emptied through adjust_stock (will be refilled)`)
+  }
+  const res = await createOrderLikePlaceOrder({ items: [{ slug: target.slug, quantity: 1 }], paymentMethod: 'cod', label: 'G' })
+  check('order refused', !res.ok, res.ok ? 'it succeeded!' : `error=${res.error} stage=${res.stage ?? ''}`)
+  check('refused on the cached stock guard before any order row', res.error === 'stock' && res.stage === 'cached_stock', `${res.error}/${res.stage ?? ''}`)
+  if (res.orderId) {
+    const moves = await movements(res.orderId)
+    check('no reservation attempted', moves.length === 0, describe(moves))
+  }
+  if (restored) {
+    const back = await rpc('adjust_stock', {
+      p_product_id: p.id,
+      p_quantity: restored,
+      p_reason: 'e2e G: refill after zero-stock probe',
+      p_warehouse_id: null,
+      p_created_by: null,
+    })
+    check('product refilled', back.ok, back.error ?? '')
+  }
+}
+
+modes.h = async () => {
+  console.log('\n== H: manual adjustments ==')
+  const p = await loadProduct()
+  const before = await snapshot(p.id)
+  const up = await rpc('adjust_stock', {
+    p_product_id: p.id,
+    p_quantity: 2,
+    p_reason: 'e2e H: +2 stock count correction',
+    p_warehouse_id: null,
+    p_created_by: null,
+  })
+  const mid = await snapshot(p.id)
+  check('+2 accepted', up.ok, up.error ?? `movement ${up.data}`)
+  check('+2 applied to on_hand', mid.onHand === round(before.onHand + 2), `${before.onHand} -> ${mid.onHand}`)
+  check('+2 cached', mid.cache === Math.floor(mid.available), `cache=${mid.cache}`)
+
+  const down = await rpc('adjust_stock', {
+    p_product_id: p.id,
+    p_quantity: -1,
+    p_reason: 'e2e H: -1 stock count correction',
+    p_warehouse_id: null,
+    p_created_by: null,
+  })
+  const after = await snapshot(p.id)
+  check('-1 accepted', down.ok, down.error ?? `movement ${down.data}`)
+  check('-1 applied to on_hand', after.onHand === round(mid.onHand - 1), `${mid.onHand} -> ${after.onHand}`)
+
+  const noReason = await rpc('adjust_stock', {
+    p_product_id: p.id,
+    p_quantity: 1,
+    p_reason: '   ',
+    p_warehouse_id: null,
+    p_created_by: null,
+  })
+  check('adjustment without a reason refused', !noReason.ok && noReason.error === 'reason_required', String(noReason.error))
+  const unchanged = await snapshot(p.id)
+  check('the refused adjustment changed nothing', unchanged.onHand === after.onHand)
+
+  const zero = await rpc('adjust_stock', {
+    p_product_id: p.id,
+    p_quantity: 0,
+    p_reason: 'e2e H: zero delta',
+    p_warehouse_id: null,
+    p_created_by: null,
+  })
+  check('zero-delta adjustment refused with quantity_required', !zero.ok && zero.error === 'quantity_required', String(zero.error))
+
+  const { data: audit } = await db
+    .from('admin_audit_log')
+    .select('id,action,target_table,target_id,summary,created_at')
+    .eq('target_table', 'stock_movements')
+    .order('created_at', { ascending: false })
+    .limit(5)
+  info(`admin_audit_log rows for stock_movements: ${(audit ?? []).length}`)
+  if (audit?.length) {
+    for (const row of audit) info(`  ${row.created_at} ${row.action} ${row.summary ?? ''}`)
+  }
+  console.log('NOTE: adjust_stock writes the movement only. The audit entry is written by the')
+  console.log('      admin server action (src/lib/admin/actions.ts updateStockAction -> logAdminAction),')
+  console.log('      which needs an admin session; see the report for what this means.')
+  // Console lines the RPC itself must have produced for the two accepted moves.
+  const ledgerRows = await db
+    .from('stock_movements')
+    .select('type,quantity,reason,ref_type,ref_id')
+    .eq('product_id', p.id)
+    .eq('type', 'adjustment')
+    .order('created_at', { ascending: false })
+    .limit(4)
+  for (const m of ledgerRows?.data ?? []) info(`  ledger: adjustment ${m.quantity} — ${m.reason} (ref ${m.ref_type ?? 'null'})`)
+}
+
+modes.i = async () => {
+  console.log('\n== I: return stock after a confirmed order ==')
+  const p = await loadProduct()
+  const created = await createOrderLikePlaceOrder({ items: [{ slug: p.slug, quantity: 1 }], paymentMethod: 'cod', label: 'I' })
+  check('confirmed COD order created', created.ok, created.ok ? created.orderNumber : String(created.error))
+  if (!created.ok) return
+  const committed = await snapshot(p.id)
+
+  const noReason = await rpc('return_order_stock', { p_order_id: created.orderId, p_reason: '' })
+  check('return without a reason refused', !noReason.ok && noReason.error === 'reason_required', String(noReason.error))
+
+  const returned = await rpc('return_order_stock', {
+    p_order_id: created.orderId,
+    p_reason: 'e2e I: customer returned the item',
+  })
+  const after = await snapshot(p.id)
+  check('return accepted', returned.ok, returned.error ?? '')
+  check('on_hand increased by 1', after.onHand === round(committed.onHand + 1), `${committed.onHand} -> ${after.onHand}`)
+  const moves = await movements(created.orderId)
+  check('a sale_return movement exists', moves.some((m) => m.type === 'sale_return'), describe(moves))
+
+  const pending = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 1 }],
+    paymentMethod: 'paymob_card',
+    label: 'I-uncommitted',
+  })
+  if (pending.ok) {
+    const early = await rpc('return_order_stock', { p_order_id: pending.orderId, p_reason: 'e2e I: too early' })
+    check('return on an uncommitted order refused with not_committed', !early.ok && early.error === 'not_committed', String(early.error))
+    await cancelOrder(pending.orderId, 'e2e I: cleanup of the uncommitted order')
+    console.log(`  ORDER_I_UNCOMMITTED=${pending.orderId}`)
+  }
+  console.log(`  ORDER_I=${created.orderId}`)
+}
+
+modes['j-setup'] = async () => {
+  console.log('\n== J (setup): create one expiring card hold and one COD hold ==')
+  const p = await loadProduct()
+  const seed = await seedUnits(2)
+  check('seeded 2 units', seed.ok, seed.error ?? '')
+  const card = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 1 }],
+    paymentMethod: 'paymob_card',
+    label: 'J-card',
+  })
+  const cod = await createOrderLikePlaceOrder({ items: [{ slug: p.slug, quantity: 1 }], paymentMethod: 'cod', label: 'J-cod' })
+  check('card order held (pending/pending)', card.ok && (await order(card.orderId))?.payment_status === 'pending')
+  check('COD order created', cod.ok, cod.ok ? cod.orderNumber : String(cod.error))
+  if (!card.ok || !cod.ok) return
+  const snap = await snapshot(p.id)
+  info(`reserved now ${snap.reserved} (one card hold + one committed COD sale)`)
+  console.log('\nRun this yourself, then re-run `node scripts/staging-e2e.mjs j-verify`:')
+  console.log(
+    `  update public.orders set created_at = now() - interval '31 minutes' where id = '${card.orderId}';`,
+  )
+  console.log(`\n  ORDER_J_CARD=${card.orderId}`)
+  console.log(`  ORDER_J_COD=${cod.orderId}`)
+}
+
+modes['j-verify'] = async () => {
+  console.log('\n== J (verify): release_expired_reservations ==')
+  const p = await loadProduct()
+  const cardId = (process.env.ORDER_J_CARD || '').trim()
+  const codId = (process.env.ORDER_J_COD || '').trim()
+  if (!cardId || !codId) {
+    console.log('BLOCKED: pass ORDER_J_CARD and ORDER_J_COD (printed by j-setup).')
+    process.exitCode = 3
+    return
+  }
+  const cardBefore = await order(cardId)
+  const codBefore = await order(codId)
+  check('the card hold is older than 30 minutes', cardBefore && Date.now() - new Date(cardBefore.created_at).getTime() > 30 * 60 * 1000, cardBefore?.created_at)
+  check('the COD order is still pending/pending', codBefore?.payment_status === 'pending' && codBefore?.stock_committed === true, `committed=${codBefore?.stock_committed}`)
+
+  const out = await rpc('release_expired_reservations', { p_limit: 50 })
+  check('release_expired_reservations ran', out.ok, out.error ?? '')
+  const released = (out.data ?? []).map((r) => r.order_id)
+  info(`released: ${released.join(', ') || 'none'}`)
+  check('the card hold was released', released.includes(cardId))
+  check('the COD order was NOT released', !released.includes(codId))
+  const cardMoves = await movements(cardId)
+  check('the card order now has reserve+release only', tally(cardMoves).reserve === 1 && tally(cardMoves).release === 1 && !tally(cardMoves).sale, describe(cardMoves))
+  const snap = await snapshot(p.id)
+  info(`reserved=${snap.reserved} available=${snap.available}`)
+  check('no reservation left over from the card order', snap.reserved === 0, `reserved=${snap.reserved}`)
+}
+
+modes.k = async () => {
+  console.log('\n== K: refund (admin path) on a paid/confirmed order ==')
+  const p = await loadProduct()
+  const created = await createOrderLikePlaceOrder({ items: [{ slug: p.slug, quantity: 1 }], paymentMethod: 'cod', label: 'K' })
+  check('confirmed order created', created.ok, created.ok ? created.orderNumber : String(created.error))
+  if (!created.ok) return
+  const committed = await snapshot(p.id)
+  // What the admin action does for status=refunded: status write, then
+  // return_order_stock with the note as the reason (falls back to release).
+  await db.from('orders').update({ status: 'refunded', payment_status: 'refunded' }).eq('id', created.orderId)
+  const returned = await rpc('return_order_stock', { p_order_id: created.orderId, p_reason: 'e2e K: refund approved' })
+  const after = await snapshot(p.id)
+  const moves = await movements(created.orderId)
+  info(`movement(s): ${describe(moves)}`)
+  check('refund return accepted', returned.ok, returned.error ?? '')
+  check('on_hand increased by 1', after.onHand === round(committed.onHand + 1), `${committed.onHand} -> ${after.onHand}`)
+  check('stock came back as a sale_return, not a raw +1', (tally(moves).sale_return ?? 0) === 1)
+  const { data: hist } = await db
+    .from('order_status_history')
+    .select('to_status,note,actor')
+    .eq('order_id', created.orderId)
+    .order('created_at', { ascending: false })
+  info(`status history rows: ${(hist ?? []).length} (the e2e wrote the status directly, not through the admin action)`)
+  console.log(`  ORDER_K=${created.orderId}`)
+}
+
+modes.legacy = async () => {
+  console.log('\n== 3. INVENTORY_LEDGER=0 path (legacy products.stock) ==')
+  const p = await loadProduct()
+  const before = await snapshot(p.id)
+  const res = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 1 }],
+    paymentMethod: 'cod',
+    ledger: false,
+    label: 'legacy',
+  })
+  check('legacy COD order created (commit_order_stock)', res.ok, res.ok ? res.orderNumber : `error=${res.error}`)
+  if (!res.ok) return
+  const after = await snapshot(p.id)
+  const moves = await movements(res.orderId)
+  const o = await order(res.orderId)
+  info(`cache.stock ${before.cache} -> ${after.cache}; ledger available ${before.available} -> ${after.available}`)
+  info(`order status=${o?.status} stock_committed=${o?.stock_committed}`)
+  check('no ledger movement for a legacy order', moves.length === 0, describe(moves))
+  check('legacy path did not move the ledger', after.onHand === before.onHand && after.reserved === before.reserved)
+
+  // The legacy path decremented products.stock without a ledger row, so the
+  // cache is now one below the ledger. Record the same sale in the ledger so
+  // staging is left consistent (a repair, not part of the flag-off behaviour).
+  const catchUp = await rpc('apply_stock_movement', {
+    p_product_id: p.id,
+    p_type: 'sale',
+    p_quantity: 1,
+    p_warehouse_id: null,
+    p_unit_cost: null,
+    p_ref_type: 'legacy_e2e',
+    p_ref_id: res.orderId,
+    p_reason: 'e2e legacy: ledger catch-up for a flag-off sale',
+    p_created_by: null,
+  })
+  const repaired = await snapshot(p.id)
+  check('ledger caught up with the flag-off sale', catchUp.ok, catchUp.error ?? '')
+  check('cache and ledger agree again', repaired.cache === Math.floor(repaired.available), `cache=${repaired.cache} available=${repaired.available}`)
+
+  // Legacy cancel: the old code has no ledger release; the order just flips.
+  const unpaid = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 1 }],
+    paymentMethod: 'paymob_card',
+    ledger: false,
+    label: 'legacy-unpaid',
+  })
+  if (unpaid.ok) {
+    await db.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', unpaid.orderId)
+    const cancelled = await order(unpaid.orderId)
+    const moves2 = await movements(unpaid.orderId)
+    check('legacy cancel leaves no ledger rows', moves2.length === 0, describe(moves2))
+    check('legacy cancel sets status cancelled', cancelled?.status === 'cancelled')
+    console.log(`  ORDER_LEGACY_UNPAID=${unpaid.orderId}`)
+  }
+  console.log(`  ORDER_LEGACY=${res.orderId}`)
+}
+
+modes.rls = async () => {
+  console.log('\n== 3. RLS with the anon key ==')
+  if (!anonKey) {
+    console.log('BLOCKED: STAGING_SUPABASE_ANON_KEY is not in .env.staging.local.')
+    console.log('Add that name there (value from the staging project settings) and re-run `rls`.')
+    console.log('Until then nothing about anon access has been verified.')
+    process.exitCode = 3
+    return
+  }
+  const anon = createClient(stagingUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  for (const table of ['warehouses', 'stock_levels', 'stock_movements']) {
+    const { data, error } = await anon.from(table).select('*').limit(1)
+    const blocked = Boolean(error) || (data ?? []).length === 0
+    check(`anon cannot read ${table}`, blocked, error ? `error: ${error.message}` : `${(data ?? []).length} row(s) returned`)
+  }
+  const calls = [
+    ['adjust_stock', { p_product_id: null, p_quantity: 1, p_reason: 'anon probe' }],
+    ['reserve_order_stock', { p_order_id: null }],
+    ['release_expired_reservations', { p_limit: 1 }],
+    ['apply_stock_movement', { p_product_id: null, p_type: 'adjustment', p_quantity: 1, p_reason: 'anon probe' }],
+  ]
+  for (const [name, args] of calls) {
+    const { error } = await anon.rpc(name, args)
+    const denied = Boolean(error) && /permission|not exist|denied|schema|function/i.test(error.message)
+    check(`anon cannot execute ${name}`, denied, error ? error.message : 'it ran!')
+  }
+}
+
+modes.all = async () => {
+  // G runs first, while the product is still empty; legacy runs last because it
+  // deliberately bypasses the ledger.
+  for (const m of ['preflight', 'g', 'seed', 'a', 'c', 'd', 'e', 'f', 'h', 'i', 'k', 'legacy', 'rls', 'j-setup']) {
+    await modes[m]()
+  }
+}
+
+const mode = (process.argv[2] || '').trim()
+if (!modes[mode]) {
+  console.error(`Unknown mode "${mode}". Use one of: ${Object.keys(modes).join(', ')}`)
+  process.exit(2)
+}
+try {
+  await modes[mode]()
+} catch (error) {
+  console.error(`\nABORTED: ${error instanceof Error ? error.message : String(error)}`)
+  process.exitCode = 1
+}
+summarize()
