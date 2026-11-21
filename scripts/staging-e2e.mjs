@@ -142,7 +142,10 @@ console.log(
 const db = createClient(stagingUrl, stagingKey, { auth: { persistSession: false, autoRefreshToken: false } })
 
 const TEST_SLUG = process.env.STAGING_TEST_PRODUCT_SLUG || 'stg-test-product'
-const SECOND_SLUG = process.env.E2E_SECOND_SLUG || 'stg-test-product-2'
+const SECOND_SLUG_OVERRIDE = (process.env.E2E_SECOND_SLUG || '').trim()
+const SECOND_SLUG = SECOND_SLUG_OVERRIDE || 'stg-test-product-2'
+/** Where SECOND_SLUG came from, for the BLOCKED messages. */
+const SECOND_SLUG_SOURCE = SECOND_SLUG_OVERRIDE ? 'E2E_SECOND_SLUG' : 'the default slug'
 const PRODUCT_ID_OVERRIDE = (process.env.STAGING_TEST_PRODUCT_ID || '').trim()
 const GOVERNORATE = 'cairo'
 
@@ -233,11 +236,8 @@ async function loadSecondProduct({ create = false } = {}) {
   const { data, error } = await db.from('products').select(cols).eq('slug', SECOND_SLUG).maybeSingle()
   if (error) throw new Error(`products: ${error.message}`)
   if (data) {
-    if (data.status !== 'published') {
-      await db.from('products').update({ status: 'published' }).eq('id', data.id)
-      info(`${SECOND_SLUG} was not published; set status=published for the fixture`)
-      data.status = 'published'
-    }
+    // Never republish from a read-only scenario; only the seed step repairs the
+    // fixture. F reports the status instead of changing it.
     secondProduct = data
     return secondProduct
   }
@@ -621,6 +621,11 @@ modes.seed = async () => {
   // Scenario F needs a second published product whose line is short. It is
   // created with stock 0 and then filled through adjust_stock only.
   const second = await loadSecondProduct({ create: true })
+  if (second.status !== 'published') {
+    await db.from('products').update({ status: 'published' }).eq('id', second.id)
+    second.status = 'published'
+    info(`${second.slug} was not published; set status=published for the fixture`)
+  }
   const secondBefore = await snapshot(second.id)
   const secondSeed = await seedUnits(5, second, 'e2e seed (second product)')
   check(
@@ -797,17 +802,37 @@ modes.e = async () => {
 
 modes.f = async () => {
   console.log('\n== F: two lines, the second one short ==')
+  info(`second product: "${SECOND_SLUG}" (from ${SECOND_SLUG_SOURCE})`)
   const p = await loadProduct()
   const second = await loadSecondProduct({ create: false })
   if (!second) {
-    console.log(`BLOCKED: ${SECOND_SLUG} does not exist yet. Run \`node scripts/staging-e2e.mjs seed\` first.`)
+    console.log(`BLOCKED: no product with slug "${SECOND_SLUG}" (from ${SECOND_SLUG_SOURCE}).`)
+    console.log('  Use a second published product: E2E_SECOND_SLUG=<slug> node scripts/staging-e2e.mjs f')
+    console.log('  or create the default fixture:  node scripts/staging-e2e.mjs seed')
+    console.log('Nothing was written.')
+    process.exitCode = 3
+    return
+  }
+  if (second.slug === p.slug) {
+    console.log(`BLOCKED: E2E_SECOND_SLUG points at the main fixture (${p.slug}); F needs a different product.`)
+    console.log('Nothing was written.')
+    process.exitCode = 3
+    return
+  }
+  if (second.status !== 'published') {
+    console.log(`BLOCKED: "${second.slug}" exists but is not published (status=${second.status}).`)
+    console.log('  Publish it, or run the seed step to create/repair the default fixture.')
+    console.log('Nothing was written.')
     process.exitCode = 3
     return
   }
   const before = await snapshot(p.id)
   const secondBefore = await snapshot(second.id)
+  info(`second product ${second.slug}: on_hand=${secondBefore.onHand} reserved=${secondBefore.reserved} available=${secondBefore.available}`)
   if (secondBefore.available < 1) {
-    console.log(`BLOCKED: ${SECOND_SLUG} has no available units; run the seed step first.`)
+    console.log(`BLOCKED: "${second.slug}" is published but has no available units.`)
+    console.log('  Run `node scripts/staging-e2e.mjs seed` to top it up (+5 through adjust_stock),')
+    console.log('  or point E2E_SECOND_SLUG at a product with stock.')
     process.exitCode = 3
     return
   }
