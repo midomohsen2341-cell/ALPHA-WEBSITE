@@ -122,64 +122,93 @@ describe.skipIf(!hasStaging)('staging: the row lock serialises concurrent sales'
     )
   }
 
-  async function saleCount(productId: string): Promise<number> {
-    const { count } = await db()
+  async function movementCount(productId: string, type: MovementType, refId?: string): Promise<number> {
+    let query = db()
       .from('stock_movements')
       .select('id', { count: 'exact', head: true })
       .eq('product_id', productId)
-      .eq('type', 'sale')
+      .eq('type', type)
+    if (refId) query = query.eq('ref_id', refId)
+    const { count } = await query
     return count ?? 0
+  }
+
+  /**
+   * `adjust_stock` delegates to `apply_stock_movement`, which raises
+   * `quantity_required` for a delta of 0 — so a no-op normalisation or restore
+   * must never call it. Every calling test therefore checks the delta first.
+   */
+  async function adjust(productId: string, delta: number, reason: string): Promise<void> {
+    if (delta === 0) return
+    const { error } = await db().rpc('adjust_stock', {
+      p_product_id: productId,
+      p_quantity: delta,
+      p_reason: reason,
+    })
+    if (error) throw new Error(`${reason}: ${error.message}`)
+  }
+
+  /**
+   * Compensating adjustment back to the level this test saw on entry. Runs in
+   * `finally`, tolerates the test having failed half-way, and is skipped when
+   * the level is already where it was (a 0 delta would be rejected).
+   */
+  async function restore(productId: string, before: StockLevel, reason: string): Promise<void> {
+    const now = await levelOf(productId)
+    await adjust(productId, before.onHand - now.onHand, reason)
   }
 
   it('two concurrent sales of the last unit: one ok, one insufficient_on_hand', async () => {
     const productId = await pickProduct()
+    // Read on entry: this test neither depends on nor guarantees anything about
+    // the product's previous state beyond "no stale reservations".
     const before = await levelOf(productId)
     if (before.reserved !== 0) {
       throw new Error('staging product has reserved units; set STAGING_TEST_PRODUCT_ID to a clean product')
     }
 
-    const adjust = async (delta: number, reason: string) => {
-      const { error } = await db().rpc('adjust_stock', {
-        p_product_id: productId,
-        p_quantity: delta,
-        p_reason: reason,
-      })
-      if (error) throw new Error(`${reason}: ${error.message}`)
+    let salesBefore = 0
+    try {
+      // Provision exactly one sellable unit, whatever the product held before.
+      await adjust(productId, 1 - before.onHand, 'integration test setup')
+      salesBefore = await movementCount(productId, 'sale')
+
+      const sale = () =>
+        db().rpc('apply_stock_movement', {
+          p_product_id: productId,
+          p_type: 'sale',
+          p_quantity: 1,
+          p_reason: 'integration test concurrency',
+        })
+
+      const results = await Promise.all([sale(), sale()])
+      const succeeded = results.filter((result) => !result.error)
+      const failed = results.filter((result) => result.error)
+      expect(succeeded).toHaveLength(1)
+      expect(failed).toHaveLength(1)
+      expect(failed[0].error?.message).toContain('insufficient_on_hand')
+
+      const after = await levelOf(productId)
+      expect(after.onHand).toBe(0)
+      expect(await movementCount(productId, 'sale')).toBe(salesBefore + 1)
+
+      const { data: cached } = await db().from('products').select('stock').eq('id', productId).maybeSingle()
+      expect(Number(cached?.stock)).toBe(0)
+    } finally {
+      // This test only moves on_hand (no reservations), so a compensating
+      // adjustment is the whole cleanup — and it also runs when an assertion above failed.
+      await restore(productId, before, 'integration test restore')
     }
-
-    // Normalise to exactly one unit on hand.
-    await adjust(1 - before.onHand, 'integration test setup')
-    const salesBefore = await saleCount(productId)
-
-    const sale = () =>
-      db().rpc('apply_stock_movement', {
-        p_product_id: productId,
-        p_type: 'sale',
-        p_quantity: 1,
-        p_reason: 'integration test concurrency',
-      })
-
-    const results = await Promise.all([sale(), sale()])
-    const succeeded = results.filter((result) => !result.error)
-    const failed = results.filter((result) => result.error)
-    expect(succeeded).toHaveLength(1)
-    expect(failed).toHaveLength(1)
-    expect(failed[0].error?.message).toContain('insufficient_on_hand')
-
-    const after = await levelOf(productId)
-    expect(after.onHand).toBe(0)
-    expect(await saleCount(productId)).toBe(salesBefore + 1)
-
-    const { data: cached } = await db().from('products').select('stock').eq('id', productId).maybeSingle()
-    expect(Number(cached?.stock)).toBe(0)
-
-    // Put the staging product back where it was.
-    await adjust(before.onHand - after.onHand, 'integration test restore')
   })
 
   it('a replayed reference writes one movement, not two', async () => {
     const productId = await pickProduct()
+    // A fresh reference per run: the unique index is (type, ref_id, product_id),
+    // so reusing a constant id would replay an old run's movement instead of
+    // testing anything.
     const ref = randomUUID()
+    const before = await levelOf(productId)
+    let reserved = false
 
     const reserve = () =>
       db().rpc('apply_stock_movement', {
@@ -191,27 +220,34 @@ describe.skipIf(!hasStaging)('staging: the row lock serialises concurrent sales'
         p_reason: 'integration test idempotency',
       })
 
-    const first = await reserve()
-    const second = await reserve()
-    expect(first.error).toBeNull()
-    expect(second.error).toBeNull()
-    // Same movement id both times.
-    expect(second.data).toBe(first.data)
+    try {
+      // Reserve needs one available unit; provision it instead of assuming the
+      // previous test (or a previous run) left stock behind.
+      await adjust(productId, 1 - (before.onHand - before.reserved), 'integration test setup')
 
-    const { count } = await db()
-      .from('stock_movements')
-      .select('id', { count: 'exact', head: true })
-      .eq('ref_id', ref)
-    expect(count).toBe(1)
+      const first = await reserve()
+      expect(first.error).toBeNull()
+      reserved = true
 
-    const { error: releaseError } = await db().rpc('apply_stock_movement', {
-      p_product_id: productId,
-      p_type: 'release',
-      p_quantity: 1,
-      p_ref_type: 'integration_test',
-      p_ref_id: ref,
-      p_reason: 'integration test idempotency cleanup',
-    })
-    expect(releaseError).toBeNull()
+      const second = await reserve()
+      expect(second.error).toBeNull()
+      // Same movement id both times, and exactly one row for the reference.
+      expect(second.data).toBe(first.data)
+      expect(await movementCount(productId, 'reserve', ref)).toBe(1)
+    } finally {
+      if (reserved) {
+        const { error } = await db().rpc('apply_stock_movement', {
+          p_product_id: productId,
+          p_type: 'release',
+          p_quantity: 1,
+          p_ref_type: 'integration_test',
+          p_ref_id: ref,
+          p_reason: 'integration test idempotency cleanup',
+        })
+        if (error) throw new Error(`release cleanup: ${error.message}`)
+      }
+      // Even if the reserve never happened, give the product its on_hand back.
+      await restore(productId, before, 'integration test cleanup')
+    }
   })
 })
