@@ -3,7 +3,11 @@
  *
  *   STAGING_CONFIRM=alpha-staging node scripts/staging-e2e.mjs preflight
  *   STAGING_CONFIRM=alpha-staging node scripts/staging-e2e.mjs a
- *   ...  c | d | e | f | g | h | i | j-setup | j-verify | k | legacy | rls | all
+ *   ...  c | d | e | f | g | h | i | guard | j-setup | j-verify | k | l | legacy | rls | all
+ *
+ * `l` is the only mode that needs the app: it posts to a running `next dev` on
+ * E2E_APP_URL with E2E_PAYMOB_HMAC_SECRET (a random staging-only value). It
+ * exercises the webhook HANDLER LOGIC, not a real Paymob signature.
  *
  * Safety rules baked in, in this order:
  *
@@ -31,6 +35,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 
 /* -------------------------------------------------------------------------- */
@@ -137,6 +142,7 @@ console.log(
 const db = createClient(stagingUrl, stagingKey, { auth: { persistSession: false, autoRefreshToken: false } })
 
 const TEST_SLUG = process.env.STAGING_TEST_PRODUCT_SLUG || 'stg-test-product'
+const SECOND_SLUG = process.env.E2E_SECOND_SLUG || 'stg-test-product-2'
 const PRODUCT_ID_OVERRIDE = (process.env.STAGING_TEST_PRODUCT_ID || '').trim()
 const GOVERNORATE = 'cairo'
 
@@ -172,6 +178,8 @@ function codeOf(error) {
     'reason_required',
     'order_not_found',
     'not_committed',
+    'already_committed',
+    'reservation_already_released',
     'warehouse_not_found',
     'unsupported_movement_type',
   ]
@@ -210,6 +218,64 @@ async function loadProduct() {
   }
   product = data
   return product
+}
+
+/**
+ * The second published product scenario F needs ("first line fine, second line
+ * short"). Created on demand with the same category as the main fixture and
+ * `stock` 0, then filled through `adjust_stock`, so the cache never drifts from
+ * the ledger.
+ */
+let secondProduct = null
+async function loadSecondProduct({ create = false } = {}) {
+  if (secondProduct) return secondProduct
+  const cols = 'id,slug,sku,name,price,discount_percent,stock,status'
+  const { data, error } = await db.from('products').select(cols).eq('slug', SECOND_SLUG).maybeSingle()
+  if (error) throw new Error(`products: ${error.message}`)
+  if (data) {
+    if (data.status !== 'published') {
+      await db.from('products').update({ status: 'published' }).eq('id', data.id)
+      info(`${SECOND_SLUG} was not published; set status=published for the fixture`)
+      data.status = 'published'
+    }
+    secondProduct = data
+    return secondProduct
+  }
+  if (!create) return null
+
+  const { data: base, error: baseError } = await db
+    .from('products')
+    .select('category_id')
+    .eq('slug', TEST_SLUG)
+    .maybeSingle()
+  if (baseError) throw new Error(`products: ${baseError.message}`)
+  if (!base?.category_id) throw new Error(`cannot clone a category from ${TEST_SLUG}`)
+
+  const { data: inserted, error: insertError } = await db
+    .from('products')
+    .insert({
+      category_id: base.category_id,
+      slug: SECOND_SLUG,
+      sku: 'STG-E2E-2',
+      name: { en: 'Staging E2E product 2', ar: 'منتج اختبار 2' },
+      description: { en: 'Fixture for the two-line scenario.', ar: 'منتج لاختبار السطر الثاني.' },
+      price: 150,
+      // The cache starts empty and is filled only through adjust_stock below.
+      stock: 0,
+      status: 'published',
+    })
+    .select(cols)
+    .single()
+  if (insertError || !inserted) {
+    // A concurrent run may have created it first.
+    const { data: again } = await db.from('products').select(cols).eq('slug', SECOND_SLUG).maybeSingle()
+    if (!again) throw new Error(`could not create ${SECOND_SLUG}: ${insertError?.message ?? 'no row'}`)
+    secondProduct = again
+    return secondProduct
+  }
+  info(`created fixture product ${SECOND_SLUG} (${inserted.id}) with stock 0`)
+  secondProduct = inserted
+  return secondProduct
 }
 
 /** Sum of every stock_levels row for a product, plus the cached int column. */
@@ -288,7 +354,18 @@ async function shippingFor(subtotal) {
  * legacy branch (products.stock via commit_order_stock) so step 3's flag-off
  * comparison uses the same code.
  */
-async function createOrderLikePlaceOrder({ items, paymentMethod = 'cod', ledger = true, label = '' }) {
+async function createOrderLikePlaceOrder({
+  items,
+  paymentMethod = 'cod',
+  ledger = true,
+  label = '',
+  // `placeOrder` merges two cart entries for the same product into one line;
+  // `duplicateLines` keeps them so the guard mode can prove the RPC aggregates.
+  duplicateLines = false,
+  // The cached `products.stock` read is only a fast path. `bypassCache` models a
+  // stale cache so the ledger RPC is the thing that decides (scenario F).
+  bypassCache = false,
+}) {
   const admin = db
   const slugs = items.map((i) => i.slug)
   const { data: rows, error } = await admin
@@ -299,12 +376,12 @@ async function createOrderLikePlaceOrder({ items, paymentMethod = 'cod', ledger 
   if (error) return { ok: false, error: 'products' }
   const bySlug = new Map((rows ?? []).map((p) => [p.slug, p]))
 
-  const resolved = []
+  const resolvedLines = []
   for (const item of items) {
     const p = bySlug.get(item.slug)
     if (!p) return { ok: false, error: 'product_missing' }
     const unit = round(Number(p.price) * (1 - Number(p.discount_percent ?? 0) / 100))
-    resolved.push({
+    resolvedLines.push({
       productId: p.id,
       slug: p.slug,
       name: p.name,
@@ -315,10 +392,30 @@ async function createOrderLikePlaceOrder({ items, paymentMethod = 'cod', ledger 
     })
   }
 
+  // Same aggregation as `placeOrder`: one line per product before anything else
+  // looks at the total.
+  let resolved = resolvedLines
+  if (!duplicateLines) {
+    const order = []
+    const bySlug = new Map()
+    for (const line of resolvedLines) {
+      const seen = bySlug.get(line.slug)
+      if (!seen) {
+        bySlug.set(line.slug, { ...line })
+        order.push(line.slug)
+        continue
+      }
+      bySlug.set(line.slug, { ...seen, quantity: seen.quantity + line.quantity })
+    }
+    resolved = order.map((slug) => bySlug.get(slug))
+  }
+
   // validateStock(): the cached fast path. The RPC is the authority.
-  for (const line of resolved) {
-    if (typeof line.stock === 'number' && line.stock >= 0 && line.quantity > line.stock) {
-      return { ok: false, error: 'stock', stage: 'cached_stock', line: line.slug }
+  if (!bypassCache) {
+    for (const line of resolved) {
+      if (typeof line.stock === 'number' && line.stock >= 0 && line.quantity > line.stock) {
+        return { ok: false, error: 'stock', stage: 'cached_stock', line: line.slug }
+      }
     }
   }
 
@@ -368,7 +465,7 @@ async function createOrderLikePlaceOrder({ items, paymentMethod = 'cod', ledger 
     return { ok: false, error: 'create_items' }
   }
 
-  const base = { orderId: order.id, orderNumber: order.order_number, subtotal, resolved }
+  const base = { orderId: order.id, orderNumber: order.order_number, subtotal, resolved, total: round(subtotal + shipping) }
 
   if (ledger) {
     const reserved = await rpc('reserve_order_stock', { p_order_id: order.id })
@@ -423,13 +520,13 @@ async function cancelOrder(orderId, note) {
 }
 
 /** Seed +3 the way the task asks: through adjust_stock, with a reason. */
-async function seedUnits(n = 3) {
-  const p = await loadProduct()
+async function seedUnits(n = 3, target = null, reason = 'e2e seed') {
+  const p = target ?? (await loadProduct())
   const before = await snapshot(p.id)
   const out = await rpc('adjust_stock', {
     p_product_id: p.id,
     p_quantity: n,
-    p_reason: 'e2e seed',
+    p_reason: reason,
     p_warehouse_id: null,
     p_created_by: null,
   })
@@ -515,11 +612,31 @@ modes.preflight = async () => {
 }
 
 modes.seed = async () => {
-  console.log('\n== seed (+3 units through adjust_stock) ==')
+  console.log('\n== seed (+3 on the main fixture, +5 on the second product) ==')
   const out = await seedUnits(3)
   check('adjust_stock +3 accepted', out.ok, out.error ?? `movement ${out.movementId}`)
   info(`on_hand ${out.before.onHand} -> ${out.after.onHand}; cache ${out.before.cache} -> ${out.after.cache}`)
   check('cache follows the ledger', out.after.cache === Math.floor(out.after.available), `cache=${out.after.cache}`)
+
+  // Scenario F needs a second published product whose line is short. It is
+  // created with stock 0 and then filled through adjust_stock only.
+  const second = await loadSecondProduct({ create: true })
+  const secondBefore = await snapshot(second.id)
+  const secondSeed = await seedUnits(5, second, 'e2e seed (second product)')
+  check(
+    `adjust_stock +5 on ${SECOND_SLUG} accepted`,
+    secondSeed.ok,
+    secondSeed.error ?? `movement ${secondSeed.movementId}`,
+  )
+  const secondAfter = await snapshot(second.id)
+  info(`${SECOND_SLUG}: on_hand ${secondBefore.onHand} -> ${secondAfter.onHand}; available=${secondAfter.available}`)
+  check(
+    `${SECOND_SLUG} has at least 5 available for scenario F`,
+    secondAfter.available >= 5,
+    `available=${secondAfter.available}`,
+  )
+  check('second product cache follows the ledger', secondAfter.cache === Math.floor(secondAfter.available), `cache=${secondAfter.cache}`)
+  console.log(`  SECOND_PRODUCT_ID=${second.id}`)
 }
 
 modes.a = async () => {
@@ -681,40 +798,113 @@ modes.e = async () => {
 modes.f = async () => {
   console.log('\n== F: two lines, the second one short ==')
   const p = await loadProduct()
-  const { data: others } = await db
-    .from('products')
-    .select('id,slug,stock,status')
-    .eq('status', 'published')
-    .neq('id', p.id)
-    .gt('stock', 0)
-    .limit(1)
-  if (!others?.length) {
-    console.log('BLOCKED: needs a second published product with stock > 0 to be the short line.')
-    console.log('Nothing was written. Tell the harness which slug to use via E2E_SECOND_SLUG.')
+  const second = await loadSecondProduct({ create: false })
+  if (!second) {
+    console.log(`BLOCKED: ${SECOND_SLUG} does not exist yet. Run \`node scripts/staging-e2e.mjs seed\` first.`)
     process.exitCode = 3
     return
   }
-  const second = others[0]
   const before = await snapshot(p.id)
   const secondBefore = await snapshot(second.id)
+  if (secondBefore.available < 1) {
+    console.log(`BLOCKED: ${SECOND_SLUG} has no available units; run the seed step first.`)
+    process.exitCode = 3
+    return
+  }
+  const short = Math.ceil(secondBefore.available) + 5
+  // The cached fast path would reject the second line before the ledger ran, so
+  // this order models a stale cache: the first line reserves, then the second
+  // one fails inside the RPC and everything rolls back.
   const res = await createOrderLikePlaceOrder({
     items: [
       { slug: p.slug, quantity: 1 },
-      { slug: second.slug, quantity: Math.ceil(secondBefore.available) + 5 },
+      { slug: second.slug, quantity: short },
     ],
     paymentMethod: 'cod',
     label: 'F',
+    bypassCache: true,
   })
   const after = await snapshot(p.id)
-  info(`lines: ${p.slug} x1 (fine), ${second.slug} x${Math.ceil(secondBefore.available) + 5} (short)`)
-  check('order rejected', !res.ok, res.ok ? 'it succeeded!' : `error=${res.error}`)
+  const secondAfter = await snapshot(second.id)
+  info(`lines: ${p.slug} x1 (fine), ${second.slug} x${short} (short, available was ${secondBefore.available})`)
+  check('order rejected', !res.ok, res.ok ? 'it succeeded!' : `error=${res.error}/${res.ledgerError ?? res.stage ?? ''}`)
   check('first line not reserved', after.reserved === before.reserved, `reserved=${after.reserved}`)
   check('first line on_hand untouched', after.onHand === before.onHand)
+  check('short line not reserved', secondAfter.reserved === secondBefore.reserved, `reserved=${secondAfter.reserved}`)
+  check('short line on_hand untouched', secondAfter.onHand === secondBefore.onHand)
   if (res.orderId) {
     const moves = await movements(res.orderId)
     check('no partial movement', moves.length === 0, describe(moves))
+    const o = await order(res.orderId)
+    check('rejected order is cancelled', o?.status === 'cancelled', o?.status)
     console.log(`  ORDER_F=${res.orderId}`)
   }
+}
+
+modes.guard = async () => {
+  console.log('\n== GUARD: two lines of one product, then a reserve after a release ==')
+  const p = await loadProduct()
+  const seed = await seedUnits(2)
+  check('seeded 2 units', seed.ok, seed.error ?? '')
+  const before = await snapshot(p.id)
+
+  // Two order_items rows for the same product, exactly what the old checkout
+  // produced. The RPC must reserve the sum, not just the first line.
+  const created = await createOrderLikePlaceOrder({
+    items: [
+      { slug: p.slug, quantity: 1 },
+      { slug: p.slug, quantity: 1 },
+    ],
+    paymentMethod: 'paymob_card',
+    label: 'guard-two-lines',
+    duplicateLines: true,
+  })
+  check('order with two lines of one product created', created.ok, created.ok ? created.orderNumber : String(created.error))
+  if (!created.ok) return
+
+  const { data: lines } = await db.from('order_items').select('id,quantity,product_id').eq('order_id', created.orderId)
+  check('the order really has two order_items rows', (lines ?? []).length === 2, `${(lines ?? []).length} row(s)`)
+
+  const held = await snapshot(p.id)
+  const moves = await movements(created.orderId)
+  const reserveMoves = moves.filter((m) => m.type === 'reserve')
+  info(`movement(s) after reserve: ${describe(moves)}`)
+  check('second line was not silently skipped: reserved = 2', held.reserved === round(before.reserved + 2), `reserved=${held.reserved}`)
+  check('exactly one reserve movement', reserveMoves.length === 1, `${reserveMoves.length} reserve row(s)`)
+  check('the reserve movement covers both lines', Number(reserveMoves[0]?.quantity) === 2, `quantity=${reserveMoves[0]?.quantity}`)
+
+  // Release and try to reserve again: the old function answered ok and held
+  // nothing, so a later confirmation could sell stock it did not own.
+  const released = await rpc('release_order_stock', {
+    p_order_id: created.orderId,
+    p_reason: 'e2e guard: release before re-reserve',
+  })
+  const afterRelease = await snapshot(p.id)
+  check('release accepted', released.ok, released.error ?? '')
+  check('reserved back to the starting value', afterRelease.reserved === before.reserved, `reserved=${afterRelease.reserved}`)
+
+  const again = await rpc('reserve_order_stock', { p_order_id: created.orderId })
+  check(
+    'second reserve refused with reservation_already_released',
+    !again.ok && again.error === 'reservation_already_released',
+    String(again.error),
+  )
+  const afterRefused = await snapshot(p.id)
+  check('the refused reserve held nothing', afterRefused.reserved === afterRelease.reserved, `reserved=${afterRefused.reserved}`)
+
+  const confirm = await rpc('confirm_order_stock', { p_order_id: created.orderId })
+  check('confirm after the failed re-reserve is refused', !confirm.ok, JSON.stringify(confirm.data ?? confirm.error))
+  const afterConfirm = await snapshot(p.id)
+  const finalMoves = await movements(created.orderId)
+  info(`movement(s) at the end: ${describe(finalMoves)}`)
+  check('no sale movement was written', !tally(finalMoves).sale, describe(finalMoves))
+  check('no oversell: on_hand unchanged', afterConfirm.onHand === before.onHand, `${before.onHand} -> ${afterConfirm.onHand}`)
+  check('cache still follows the ledger', afterConfirm.cache === Math.floor(afterConfirm.available), `cache=${afterConfirm.cache}`)
+  const row = await order(created.orderId)
+  check('the order was not marked committed', row?.stock_committed === false, `stock_committed=${row?.stock_committed}`)
+
+  await db.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', created.orderId)
+  console.log(`  ORDER_GUARD=${created.orderId}`)
 }
 
 modes.g = async () => {
@@ -947,6 +1137,152 @@ modes.k = async () => {
   console.log(`  ORDER_K=${created.orderId}`)
 }
 
+/* -------------------------------------------------------------------------- */
+/* L: Paymob webhook HANDLER LOGIC                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The same field list `verifyPaymobHmac` (src/lib/payments/paymob.ts) signs.
+ * Kept here so the harness can produce a signature the route accepts.
+ */
+const PAYMOB_HMAC_FIELDS = [
+  'amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id',
+  'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment',
+  'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success',
+]
+
+function paymobHmac(obj, secret) {
+  const get = (path) => {
+    let cur = obj
+    for (const part of path.split('.')) cur = cur?.[part]
+    if (cur === true) return 'true'
+    if (cur === false) return 'false'
+    return cur == null ? '' : String(cur)
+  }
+  return crypto.createHmac('sha512', secret).update(PAYMOB_HMAC_FIELDS.map(get).join('')).digest('hex')
+}
+
+function transactionFor(orderRow, { success, txId }) {
+  return {
+    id: txId,
+    amount_cents: Math.round(Number(orderRow.total) * 100),
+    created_at: new Date().toISOString(),
+    currency: 'EGP',
+    error_occured: false,
+    has_parent_transaction: false,
+    integration_id: 1,
+    is_3d_secure: true,
+    is_auth: false,
+    is_capture: false,
+    is_refunded: false,
+    is_standalone_payment: true,
+    is_voided: false,
+    order: { id: 900000 + (txId % 100000), merchant_order_id: orderRow.order_number },
+    owner: 1,
+    pending: false,
+    source_data: { pan: '2346', sub_type: 'MasterCard', type: 'card' },
+    success,
+  }
+}
+
+async function postWebhook(obj, hmac, appUrl) {
+  const res = await fetch(`${appUrl}/api/payments/paymob/webhook`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', hmac },
+    body: JSON.stringify({ obj }),
+  })
+  const json = await res.json().catch(() => ({}))
+  return { status: res.status, json }
+}
+
+modes.l = async () => {
+  console.log('\n== L: Paymob webhook handler logic ==')
+  console.log('  HANDLER LOGIC ONLY — not a real Paymob signature.')
+  console.log('  The HMAC is computed with a STAGING-ONLY random secret taken from the')
+  console.log('  process environment; the app must run with the same PAYMOB_HMAC_SECRET.')
+
+  const appUrl = (process.env.E2E_APP_URL || 'http://localhost:4890').replace(/\/$/, '')
+  const secret = (process.env.E2E_PAYMOB_HMAC_SECRET || '').trim()
+  if (!secret) {
+    console.log('BLOCKED: set E2E_PAYMOB_HMAC_SECRET in the process environment (random, staging only)')
+    console.log('         and start the app with PAYMOB_HMAC_SECRET=<the same value>.')
+    process.exitCode = 3
+    return
+  }
+  info(`posting to ${appUrl}`)
+
+  const p = await loadProduct()
+  const seed = await seedUnits(2)
+  check('seeded 2 units', seed.ok, seed.error ?? '')
+  const before = await snapshot(p.id)
+
+  const paid = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 1 }],
+    paymentMethod: 'paymob_card',
+    label: 'L-valid',
+  })
+  check('pending card order created', paid.ok, paid.ok ? paid.orderNumber : String(paid.error))
+  if (!paid.ok) return
+  const paidOrder = await order(paid.orderId)
+  const heldSnap = await snapshot(p.id)
+  check('the card order holds one unit', heldSnap.reserved === round(before.reserved + 1), `reserved=${heldSnap.reserved}`)
+
+  const txId = 910000 + Math.floor(Math.random() * 80000)
+  const successObj = transactionFor(paidOrder, { success: true, txId })
+
+  // 1) A signature from a different secret must be rejected before any write.
+  const tampered = await postWebhook(successObj, paymobHmac(successObj, `${secret}-wrong`), appUrl)
+  check('a wrong signature is refused with 401', tampered.status === 401, `status=${tampered.status}`)
+  const afterTampered = await snapshot(p.id)
+  check('the refused webhook moved no stock', afterTampered.reserved === heldSnap.reserved, `reserved=${afterTampered.reserved}`)
+  const noSale = await movements(paid.orderId)
+  check('the refused webhook wrote no movement', !tally(noSale).sale, describe(noSale))
+
+  // 2) Valid success: hold -> sale.
+  const good = await postWebhook(successObj, paymobHmac(successObj, secret), appUrl)
+  check('valid signature accepted', good.status === 200 && good.json?.ok === true, `status=${good.status} body=${JSON.stringify(good.json)}`)
+  const paidRow = await order(paid.orderId)
+  check('order confirmed and paid', paidRow?.status === 'confirmed' && paidRow?.payment_status === 'paid', `${paidRow?.status}/${paidRow?.payment_status}`)
+  const afterPaid = await snapshot(p.id)
+  const paidMoves = await movements(paid.orderId)
+  info(`movement(s): ${describe(paidMoves)}`)
+  check('reserve + release + sale exactly once', tally(paidMoves).reserve === 1 && tally(paidMoves).release === 1 && tally(paidMoves).sale === 1, describe(paidMoves))
+  check('one unit was sold', afterPaid.onHand === round(before.onHand - 1), `${before.onHand} -> ${afterPaid.onHand}`)
+  check('nothing is still reserved', afterPaid.reserved === before.reserved, `reserved=${afterPaid.reserved}`)
+
+  // 3) Duplicate delivery of the same transaction is a no-op.
+  const duplicate = await postWebhook(successObj, paymobHmac(successObj, secret), appUrl)
+  check('duplicate delivery reported as duplicate', duplicate.status === 200 && duplicate.json?.duplicate === true, JSON.stringify(duplicate.json))
+  const afterDuplicate = await snapshot(p.id)
+  const dupMoves = await movements(paid.orderId)
+  check('duplicate wrote no movement', dupMoves.length === paidMoves.length, `${paidMoves.length} -> ${dupMoves.length}`)
+  check('duplicate left stock untouched', afterDuplicate.onHand === afterPaid.onHand && afterDuplicate.reserved === afterPaid.reserved)
+  console.log(`  ORDER_L_PAID=${paid.orderId}`)
+
+  // 4) A failed payment releases the hold instead of keeping it.
+  const failedOrder = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 1 }],
+    paymentMethod: 'paymob_card',
+    label: 'L-failed',
+  })
+  check('second pending card order created', failedOrder.ok, failedOrder.ok ? failedOrder.orderNumber : String(failedOrder.error))
+  if (!failedOrder.ok) return
+  const failedRow = await order(failedOrder.orderId)
+  const failedHeld = await snapshot(p.id)
+  const failedObj = transactionFor(failedRow, { success: false, txId: txId + 1 })
+  const failedCall = await postWebhook(failedObj, paymobHmac(failedObj, secret), appUrl)
+  check('failed payment accepted', failedCall.status === 200 && failedCall.json?.ok === true, `status=${failedCall.status}`)
+  const failedAfter = await snapshot(p.id)
+  const failedMoves = await movements(failedOrder.orderId)
+  info(`movement(s): ${describe(failedMoves)}`)
+  check('the failed payment released the hold', failedAfter.reserved === round(failedHeld.reserved - 1), `reserved=${failedAfter.reserved}`)
+  check('release with no sale', tally(failedMoves).reserve === 1 && tally(failedMoves).release === 1 && !tally(failedMoves).sale, describe(failedMoves))
+  check('nothing was sold', failedAfter.onHand === failedHeld.onHand, `${failedHeld.onHand} -> ${failedAfter.onHand}`)
+  const failedState = await order(failedOrder.orderId)
+  check('the order is marked failed, not cancelled out of stock', failedState?.payment_status === 'failed', `${failedState?.status}/${failedState?.payment_status}`)
+  console.log(`  ORDER_L_FAILED=${failedOrder.orderId}`)
+}
+
 modes.legacy = async () => {
   console.log('\n== 3. INVENTORY_LEDGER=0 path (legacy products.stock) ==')
   const p = await loadProduct()
@@ -1034,7 +1370,8 @@ modes.rls = async () => {
 modes.all = async () => {
   // G runs first, while the product is still empty; legacy runs last because it
   // deliberately bypasses the ledger.
-  for (const m of ['preflight', 'g', 'seed', 'a', 'c', 'd', 'e', 'f', 'h', 'i', 'k', 'legacy', 'rls', 'j-setup']) {
+  // `l` is left out: it needs a running app with a staging-only HMAC secret.
+  for (const m of ['preflight', 'g', 'seed', 'a', 'c', 'd', 'e', 'f', 'guard', 'h', 'i', 'k', 'legacy', 'rls', 'j-setup']) {
     await modes[m]()
   }
 }
