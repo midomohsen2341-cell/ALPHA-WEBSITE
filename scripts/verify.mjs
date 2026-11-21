@@ -63,6 +63,7 @@ function messagesParity() {
 
 const steps = [
   { name: 'messages key parity', kind: 'static', run: messagesParity },
+  { name: 'no direct stock writes', kind: 'static', script: 'scripts/check-no-direct-stock-writes.mjs' },
   { name: 'catalogue drift (bundled vs database)', kind: 'static', script: 'scripts/catalog-audit-db.mjs' },
   { name: 'seo audit', kind: 'runtime', script: 'scripts/c9-seo-audit.mjs', extra: (base) => ['--base', base] },
   { name: 'bundle split', kind: 'runtime', script: 'scripts/c9-split-check.mjs', extra: (base) => ['--base', base] },
