@@ -114,12 +114,56 @@ stock int not null default 0 check (stock >= 0)
 
 **الترتيب ده مقصود:** الـ migrations additive، والكود الجديد كله خلف `INVENTORY_LEDGER=1`. لو الـ flag اتشال أو الدالة الجديدة مش موجودة، الكود بيرجع للمسار القديم بدل ما يقع.
 
+### 1.1 اختبار قبول: حجز COD مش بينتهي، وحجز الكارت بينتهي
+
+الفرق مقصود: الدفع عند الاستلام بيتحصّل وقت التسليم، فالطلب اللي فضل `pending` بـ `payment_status = 'pending'` عادي ومش دفع فاشل، وحجزه **ما بيتفكّش** بالـ TTL — بيتفك بس بإلغاء الطلب. أما `paymob_card`/`paymob_wallet`/`paymob_meeza` اللي فضل `pending` فأكيد دفع أونلاين ما اتمّش، وحجزه بيتفك بعد 30 دقيقة. عشان كده `release_expired_reservations` بتستثني `payment_method::text <> 'cod'`.
+
+**الخطوات (تنفّذها أنت على staging/نسخة — مفيش SQL بيتنفّذ من هنا، و`stock_movements` append-only فالبيانات بتفضل):**
+
+```sql
+-- 1) طلبان pending بعمر 45 دقيقة (أقدم من الـ TTL)
+insert into public.orders (id, order_number, status, payment_method, payment_status,
+  customer_name, customer_phone, governorate, city, street, subtotal, total, created_at)
+values
+  ('00000000-0000-0000-0000-0000000000c1', 'ACC-COD-EXPIRY',  'pending', 'cod',         'pending',
+   'Acceptance COD',  '01000000000', 'Cairo', 'Cairo', 'Test', 0, 0, now() - interval '45 minutes'),
+  ('00000000-0000-0000-0000-0000000000c2', 'ACC-CARD-EXPIRY', 'pending', 'paymob_card', 'pending',
+   'Acceptance Card', '01000000001', 'Cairo', 'Cairo', 'Test', 0, 0, now() - interval '45 minutes');
+
+-- 2) حجز وحدة لكل طلب على نفس المنتج
+select public.apply_stock_movement(
+  (select id from public.products order by created_at limit 1),
+  'reserve', 1, null, null, 'order', '00000000-0000-0000-0000-0000000000c1', 'acceptance test');
+select public.apply_stock_movement(
+  (select id from public.products order by created_at limit 1),
+  'reserve', 1, null, null, 'order', '00000000-0000-0000-0000-0000000000c2', 'acceptance test');
+
+-- 3) شغّل المفك
+select * from public.release_expired_reservations(50);
+```
+
+**التحقق (المتوقع: COD = 0 و CARD = 1):**
+
+```sql
+select o.order_number,
+       count(*) filter (where m.type = 'release') as release_rows,
+       count(*) filter (where m.type = 'reserve') as reserve_rows
+  from public.orders o
+  left join public.stock_movements m on m.ref_id = o.id and m.ref_type = 'order'
+ where o.id in ('00000000-0000-0000-0000-0000000000c1',
+                '00000000-0000-0000-0000-0000000000c2')
+ group by o.order_number
+ order by o.order_number;
+```
+
+كمان `stock_levels.reserved` بترجع لقيمتها للأصل بعد الكارت بس، وبتفضل منقوصة بوحدة للـ COD. تنظيف طلب الـ COD: `select public.release_order_stock('00000000-0000-0000-0000-0000000000c1', 'acceptance cleanup');` (أو إلغاء الطلب من مساره الطبيعي).
+
 ## 2. خطة rollback
 
 - **أسرع رجوع:**`INVENTORY_LEDGER=0` + إعادة نشر. الكود بيرجع للمسار القديم فورًا، والـ migrations بتفضل موجودة ومش بتأذي (expand).
 - **لأسباب في الداتا:** `scripts/inventory-reconcile.mjs` بيحدد المنتجات المنحرفة بالاسم. التصحيح بحركة `adjustment` **بسبب** عبر `/admin/inventory` — مش بتعديل `products.stock` مباشرة.
 - **ملفات down:**`docs/rollback/*.down.sql` موجودة للمراجعة فقط. مش هتتنفّذ من هنا، وبترفض تشتغل لو فيه حركات غير افتتاحية (حماية من فقدان السجل).
-- **حجز عالق:**`select * from public.release_expired_reservations(50);` كـ service_role، أو انتظار الـ 30 دقيقة + أي جدولة عندك.
+- **حجز عالق:**`select * from public.release_expired_reservations(50);` كـ service_role، أو انتظار الـ 30 دقيقة + أي جدولة عندك. الحجز اللي مش بيتفكّ تلقائيًا هو بتاع **COD** (قسطه بيتحصّل عند التسليم) — ده بيتفك بإلغاء الطلب أو `release_order_stock`، انظر §1.1.
 
 ## 3. اللي اتنفّذ في هذه المرحلة
 

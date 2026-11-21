@@ -521,9 +521,17 @@ end;
 $$;
 
 /**
- * Releases unpaid reservations older than 30 minutes. Safe to call repeatedly;
- * meant for a scheduler (pg_cron, Vercel cron or a manual admin run) and NOT
- * wired into checkout, so the storefront keeps working while the flag is off.
+ * Releases unpaid online reservations older than 30 minutes. Safe to call
+ * repeatedly; meant for a scheduler (pg_cron, Vercel cron or a manual admin
+ * run) and NOT wired into checkout, so the storefront keeps working while the
+ * flag is off.
+ *
+ * Cash-on-delivery orders are excluded on purpose: COD is collected when the
+ * parcel arrives, so a COD order that is still `pending` with
+ * `payment_status = 'pending'` is a normal long-lived order, not an abandoned
+ * payment. Its reservation never expires from this function; it is released
+ * only by cancelling the order. Paymob card/wallet/meeza orders are the ones
+ * that expire, because an online payment left pending really did fail.
  */
 create or replace function public.release_expired_reservations(p_limit int default 50)
 returns table (order_id uuid)
@@ -533,13 +541,13 @@ set search_path = public
 as $$
 declare
   v_order record;
-  v_count int := 0;
 begin
   for v_order in
     select o.id
       from public.orders o
      where o.status = 'pending'
        and o.payment_status = 'pending'
+       and o.payment_method::text <> 'cod'
        and o.stock_committed = false
        and o.created_at < now() - interval '30 minutes'
        and exists (
@@ -557,8 +565,6 @@ begin
     perform public.release_order_stock(v_order.id, 'Reservation expired after 30 minutes');
     order_id := v_order.id;
     return next;
-    v_count := v_count + 1;
-    exit when v_count >= greatest(1, p_limit);
   end loop;
   return;
 end;

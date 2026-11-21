@@ -219,7 +219,8 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
 
   // Ledger mode: the check above reads the cache and is only a fast path. The
   // reservation is the authority, and it locks the level row inside the RPC.
-  // An unpaid order keeps this hold for 30 minutes (see release_expired_reservations).
+  // An unpaid online order keeps this hold for 30 minutes (see
+  // release_expired_reservations, which skips COD orders on purpose).
   const ledger = inventoryLedgerEnabled()
   if (ledger) {
     const reserved = await reserveOrderStock(order.id)
