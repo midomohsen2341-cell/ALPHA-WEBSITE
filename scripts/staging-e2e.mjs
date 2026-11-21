@@ -147,7 +147,9 @@ const SECOND_SLUG = SECOND_SLUG_OVERRIDE || 'stg-test-product-2'
 /** Where SECOND_SLUG came from, for the BLOCKED messages. */
 const SECOND_SLUG_SOURCE = SECOND_SLUG_OVERRIDE ? 'E2E_SECOND_SLUG' : 'the default slug'
 const PRODUCT_ID_OVERRIDE = (process.env.STAGING_TEST_PRODUCT_ID || '').trim()
-const GOVERNORATE = 'cairo'
+// Must be one of the `EGYPT_GOVERNORATES` ids, which is what `placeOrder`
+// validates and what `shipping_rates.governorate` stores ('Cairo', not 'cairo').
+const GOVERNORATE = 'Cairo'
 
 const results = []
 function check(name, ok, detail = '') {
@@ -570,22 +572,41 @@ modes.preflight = async () => {
   }
 
   const { data: rates } = await db.from('shipping_rates').select('governorate,city,rate,is_active')
+  const blanks = (rates ?? []).filter((r) => r.city !== null && r.city.trim() === '')
   const govRates = (rates ?? []).filter((r) => r.city === null && r.is_active)
   info(`active governorate rates: ${govRates.map((r) => `${r.governorate}=${r.rate}`).join(', ') || 'none'}`)
-  info(`all rate governorates: ${[...new Set((rates ?? []).map((r) => `${r.governorate}/${r.city ?? 'null'}`))].join(', ')}`)
+  info(`all rate governorates: ${[...new Set((rates ?? []).map((r) => `${r.governorate}/${r.city === null ? 'null' : r.city === '' ? "''" : r.city}`))].join(', ')}`)
+  // A governorate-level rate is the row with `city is null`. A blank string is a
+  // different value, so it is invisible to getShippingQuote() and the quote falls
+  // back to 85 without an error.
+  check(
+    'governorate-level rates use NULL, not a blank city',
+    blanks.length === 0,
+    blanks.length ? `${blanks.length} row(s) with city='' — apply 20261121000004_shipping_rates_null_city.sql` : 'ok',
+  )
+  check(
+    `exactly one governorate-level rate exists for "${GOVERNORATE}"`,
+    (rates ?? []).filter((r) => r.city === null && r.governorate === GOVERNORATE).length === 1,
+    `${(rates ?? []).filter((r) => r.city === null && r.governorate === GOVERNORATE).length} row(s)`,
+  )
   check(
     `an active shipping rate exists for "${GOVERNORATE}"`,
     govRates.some((r) => r.governorate === GOVERNORATE),
     `${govRates.length} active governorate rate(s) of ${(rates ?? []).length} row(s)`,
   )
+  if (govRates.some((r) => r.governorate === GOVERNORATE)) {
+    info(`resolved ${GOVERNORATE} shipping (subtotal 0): ${await shippingFor(0)} EGP`)
+  }
   if (!govRates.some((r) => r.governorate === GOVERNORATE)) {
     info('required columns: governorate text, city text null, rate numeric, estimated_days_min int,')
     info('                  estimated_days_max int (>= min), is_active bool')
     info('suggested (you run it):')
-    info(
-      `  insert into public.shipping_rates (governorate, city, rate, estimated_days_min, estimated_days_max, is_active) ` +
-        `values ('${GOVERNORATE}', null, 85, 2, 5, true) on conflict (governorate, city) do nothing;`,
-    )
+    // `on conflict (governorate, city)` cannot see a NULL city, so the guard is
+    // an explicit NOT EXISTS (the one-default-per-governorate index enforces it).
+    info('  insert into public.shipping_rates ')
+    info('    (governorate, city, rate, estimated_days_min, estimated_days_max, is_active)')
+    info(`  select '${GOVERNORATE}', null, 85, 2, 5, true`)
+    info(`   where not exists (select 1 from public.shipping_rates where governorate = '${GOVERNORATE}' and city is null);`)
   }
 
   const p = await loadProduct()
