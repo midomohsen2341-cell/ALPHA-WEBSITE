@@ -14,6 +14,7 @@ import {
 } from '@/lib/admin/category-filter'
 import { getCatalogueOptions, getCategoryProductRefs, listProducts, PRODUCT_STATUSES } from '@/lib/admin/queries'
 import { formatPrice, pick } from '@/lib/catalog'
+import { getLowStockThreshold } from '@/lib/commerce/settings'
 
 type Search = { q?: string; status?: string; category?: string; page?: string }
 
@@ -32,6 +33,8 @@ export default async function AdminProductsPage({
   if (access.status !== 'ok' || !can.manageCatalogue(access.session.role)) return <AdminDenied />
 
   const t = await getTranslations('admin')
+  // Same threshold as the storefront badge, read from settings.commerce.
+  const lowStockThreshold = await getLowStockThreshold()
   const page = Number(sp.page ?? '1')
 
   // The category filter needs the tree before the list query: a main category
@@ -166,7 +169,7 @@ export default async function AdminProductsPage({
                       className={
                         product.stock === 0
                           ? 'rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold text-red-600'
-                          : product.stock <= 5
+                          : product.stock <= lowStockThreshold
                             ? 'rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400'
                             : 'text-ink'
                       }

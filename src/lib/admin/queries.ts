@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
+import { getCommerceSettings } from '@/lib/commerce/settings'
 
 const isDb = isSupabaseConfigured()
 
@@ -103,10 +104,14 @@ export async function getOverview() {
       .order('created_at', { ascending: false })
       .limit(8)
 
+    // The threshold is a setting, never a hard-coded 5 (the storefront badge
+    // already reads the same value).
+    const { lowStockThreshold } = await getCommerceSettings()
+
     const { data: lowStock } = await supabase
       .from('products')
       .select('id,slug,sku,name,price,discount_percent,stock,status,images,is_featured,is_new,category_id,subcategory_id,brand_id')
-      .lte('stock', 5)
+      .lte('stock', lowStockThreshold)
       .order('stock', { ascending: true })
       .limit(8)
 
@@ -278,7 +283,7 @@ export async function getCatalogueOptions() {
   }
 }
 
-export async function listLowStock(threshold = 5) {
+export async function listLowStock(threshold: number) {
   if (!isDb) return [] as ProductRow[]
   try {
     const supabase = await createClient()
@@ -289,6 +294,86 @@ export async function listLowStock(threshold = 5) {
       .order('stock', { ascending: true })
       .limit(100)
     return (data ?? []) as ProductRow[]
+  } catch {
+    return []
+  }
+}
+
+export type InventoryRow = ProductRow & {
+  on_hand: number
+  reserved: number
+  available: number
+}
+
+export type MovementRow = {
+  id: string
+  product_id: string
+  type: string
+  quantity: number
+  reason: string | null
+  ref_type: string | null
+  ref_id: string | null
+  created_at: string
+  products?: { name: { en: string; ar: string } | null; slug: string } | null
+}
+
+/**
+ * Every product with its ledger position.
+ *
+ * The available figure comes from `stock_levels`, not from the cached
+ * `products.stock`, so the dashboard shows the truth even if the cache drifts.
+ * `products.stock` is kept in the select because it is what the storefront
+ * displays and the difference is exactly what an admin needs to see.
+ */
+export async function listInventory(): Promise<InventoryRow[]> {
+  if (!isDb) return [] as InventoryRow[]
+  try {
+    const supabase = await createClient()
+    const [{ data: products }, { data: levels }] = await Promise.all([
+      supabase
+        .from('products')
+        .select('id,slug,sku,name,price,discount_percent,stock,status,images,is_featured,is_new,category_id,subcategory_id,brand_id')
+        .order('stock', { ascending: true })
+        .limit(500),
+      supabase.from('stock_levels').select('product_id,on_hand,reserved'),
+    ])
+
+    const byProduct = new Map<string, { on_hand: number; reserved: number }>()
+    for (const level of levels ?? []) {
+      const key = String(level.product_id)
+      const current = byProduct.get(key) ?? { on_hand: 0, reserved: 0 }
+      byProduct.set(key, {
+        on_hand: current.on_hand + Number(level.on_hand),
+        reserved: current.reserved + Number(level.reserved),
+      })
+    }
+
+    return ((products ?? []) as ProductRow[]).map((product) => {
+      const level = byProduct.get(product.id) ?? { on_hand: Number(product.stock), reserved: 0 }
+      return {
+        ...product,
+        on_hand: level.on_hand,
+        reserved: level.reserved,
+        available: Math.max(0, level.on_hand - level.reserved),
+      }
+    })
+  } catch {
+    return []
+  }
+}
+
+/** The most recent ledger rows, newest first, with the product name attached. */
+export async function listInventoryMovements(limit = 200): Promise<MovementRow[]> {
+  if (!isDb) return [] as MovementRow[]
+  try {
+    const supabase = await createClient()
+    const { data } = await supabase
+      .from('stock_movements')
+      .select('id,product_id,type,quantity,reason,ref_type,ref_id,created_at,products(name,slug)')
+      .order('created_at', { ascending: false })
+      .limit(limit)
+    // PostgREST types an embedded to-one relation as an array.
+    return (data ?? []) as unknown as MovementRow[]
   } catch {
     return []
   }

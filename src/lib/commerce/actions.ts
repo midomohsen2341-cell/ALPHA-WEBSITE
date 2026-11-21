@@ -14,6 +14,8 @@ import { gatewayFor } from '@/lib/payments'
 import { isPaymobConfigured } from '@/lib/payments/paymob'
 import { sendOrderEmails } from '@/lib/commerce/email'
 import { createOrderAccessToken, verifyOrderAccessToken } from '@/lib/commerce/order-access'
+import { inventoryLedgerEnabled } from '@/lib/inventory/flag'
+import { confirmOrderStock, releaseOrderStock, reserveOrderStock } from '@/lib/inventory/server'
 
 function requireDb() {
   if (!isSupabaseConfigured()) {
@@ -215,9 +217,25 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   const { error: ierr } = await admin.from('order_items').insert(itemsPayload)
   if (ierr) { await admin.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', order.id); return { ok: false, error: 'create_items' } }
 
+  // Ledger mode: the check above reads the cache and is only a fast path. The
+  // reservation is the authority, and it locks the level row inside the RPC.
+  // An unpaid order keeps this hold for 30 minutes (see release_expired_reservations).
+  const ledger = inventoryLedgerEnabled()
+  if (ledger) {
+    const reserved = await reserveOrderStock(order.id)
+    if (!reserved.ok) {
+      await admin.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', order.id)
+      return { ok: false, error: 'stock' }
+    }
+  }
+
   if (v.couponCode) {
     const consumed = await applyCouponAtomically(admin, v.couponCode, order.id, userId, subtotal)
-    if (!consumed.ok) { await admin.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', order.id); return { ok: false, error: 'coupon' } }
+    if (!consumed.ok) {
+      if (ledger) await releaseOrderStock(order.id, 'Coupon rejected')
+      await admin.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', order.id)
+      return { ok: false, error: 'coupon' }
+    }
     discountAmount = consumed.discountAmount; couponCode = consumed.code
     await admin.from('orders').update({ discount_amount: discountAmount, coupon_code: couponCode, total: Math.max(0, subtotal - discountAmount + shipping.rate) }).eq('id', order.id)
   }
@@ -227,8 +245,21 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   const confirmationUrl = `${siteUrl}/${v.locale}/order-confirmation/${order.id}?t=${encodeURIComponent(accessToken)}`
 
   if (isCod) {
-    const { data: commit } = await admin.rpc('commit_order_stock', { p_order_id: order.id })
-    if ((commit as any)?.ok === false) { await admin.from('orders').update({ status: 'cancelled', payment_status: 'failed' }).eq('id', order.id); return { ok: false, error: 'stock_commit' } }
+    // Ledger mode confirms the hold (release + sale); otherwise the legacy RPC
+    // keeps its current behaviour untouched.
+    let committedOk = true
+    if (ledger) {
+      const committed = await confirmOrderStock(order.id)
+      committedOk = committed.ok
+    } else {
+      const { data: commit } = await admin.rpc('commit_order_stock', { p_order_id: order.id })
+      committedOk = (commit as any)?.ok !== false
+    }
+    if (!committedOk) {
+      if (ledger) await releaseOrderStock(order.id, 'COD confirmation failed')
+      await admin.from('orders').update({ status: 'cancelled', payment_status: 'failed' }).eq('id', order.id)
+      return { ok: false, error: 'stock_commit' }
+    }
     await admin.from('orders').update({ status: 'confirmed' }).eq('id', order.id).eq('status', 'pending')
     await admin.from('order_status_history').insert({ order_id: order.id, from_status: 'pending', to_status: 'confirmed', note: 'COD order placed', actor: 'system' })
     sendOrderEmails({ orderId: order.id, orderNumber: order.order_number, locale: v.locale, accessToken }).catch(() => {})
@@ -244,6 +275,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     if (intent.reference) await admin.from('orders').update({ paymob_order_id: intent.reference }).eq('id', order.id)
     return { ok: true, orderId: order.id, orderNumber: order.order_number, accessToken, redirectUrl: intent.redirectUrl || intent.iframeUrl }
   } catch (e: any) {
+    if (ledger) await releaseOrderStock(order.id, 'Payment intent failed')
     await admin.from('orders').update({ status: 'cancelled', payment_status: 'failed' }).eq('id', order.id)
     return { ok: false, error: e?.message || 'payment_intent' }
   }
