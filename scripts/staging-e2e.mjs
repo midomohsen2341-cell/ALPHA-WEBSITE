@@ -687,7 +687,14 @@ modes.a = async () => {
   check('one sale movement', t.sale === 1)
   check('no other movement type', Object.keys(t).every((k) => ['reserve', 'release', 'sale'].includes(k)))
   check('available dropped by exactly 1', round(before.available - after.available) === 1, `${before.available} -> ${after.available}`)
-  check('reserved back to 0', after.reserved === 0, `reserved=${after.reserved}`)
+  // Measured against this run's own baseline: a hold left behind by an earlier
+  // scenario or run is not this order's doing, so it must not fail A — and the
+  // delta still catches a second unit that stayed reserved.
+  check(
+    'reserved back to the pre-scenario baseline',
+    after.reserved === before.reserved,
+    `${before.reserved} -> ${after.reserved}`,
+  )
   check('orders.stock_committed = true', o.stock_committed === true)
   check('cache.stock = floor(available)', after.cache === Math.floor(after.available), `cache=${after.cache}`)
 
@@ -726,7 +733,12 @@ modes.c = async () => {
   const moves = await movements(created.orderId)
   info(`movement(s): ${describe(moves)}`)
   check('release succeeded', released.ok, released.error ?? '')
-  check('reserved back to 0', after.reserved === 0, `reserved=${after.reserved}`)
+  // Delta, not absolute 0: see scenario A.
+  check(
+    'reserved back to the pre-scenario baseline',
+    after.reserved === before.reserved,
+    `${before.reserved} -> ${after.reserved}`,
+  )
   check('available restored', after.available === before.available, `${before.available} -> ${after.available}`)
   check('exactly one reserve + one release', tally(moves).reserve === 1 && tally(moves).release === 1 && !tally(moves).sale)
   console.log(`  ORDER_C=${created.orderId}`)
