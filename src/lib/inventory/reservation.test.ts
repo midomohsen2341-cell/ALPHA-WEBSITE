@@ -4,6 +4,7 @@ import {
   applyMovement,
   checkReserve,
   computeAvailable,
+  planConfirm,
   reservationExpired,
   reservationExpiresAt,
   reservationState,
@@ -85,18 +86,58 @@ describe('a released reservation is never silently re-reserved', () => {
     expect(checkReserve(sequence('reserve'))).toEqual({ ok: true })
   })
 
-  it('cannot confirm a released order into a sale', () => {
-    const held = applyMovement(level(1), 'reserve', 1)
-    if (!held.ok) throw new Error('reserve failed')
-    const released = applyMovement(held.level, 'release', 1)
-    if (!released.ok) throw new Error('release failed')
-
-    // `confirm_order_stock` releases the hold before selling. Nothing is held, so
-    // that step is refused and the sale never runs: on_hand stays 1.
+  it('still cannot re-reserve a released order', () => {
     expect(checkReserve(sequence('reserve', 'release')).ok).toBe(false)
-    expect(applyMovement(released.level, 'release', 1)).toEqual({ ok: false, error: 'insufficient_reserved' })
-    expect(released.level).toEqual({ onHand: 1, reserved: 0 })
-    expect(computeAvailable(released.level)).toBe(1)
+  })
+})
+
+describe('a payment can land after its hold was released', () => {
+  const sequence = (...types: ('reserve' | 'release' | 'sale')[]) => types.map((type) => ({ type }))
+  const released = sequence('reserve', 'release')
+
+  it('sells free stock and flags the late confirmation', () => {
+    // One unit was held, the hold was released, so nothing is reserved and the
+    // unit is free again. The money is real: sell it, do not drop the order.
+    expect(planConfirm(released, level(1), 1)).toEqual({ ok: true, mode: 'late_confirm' })
+    expect(planConfirm([], level(5), 2)).toEqual({ ok: true, mode: 'late_confirm' })
+
+    const sold = applyMovement(level(1), 'sale', 1)
+    expect(sold).toMatchObject({ ok: true, level: { onHand: 0, reserved: 0 } })
+    if (!sold.ok) return
+    expect(sold.level.onHand).toBe(0)
+    expect(sold.level.onHand).toBeGreaterThanOrEqual(0)
+  })
+
+  it('leaves a live hold on the ordinary path', () => {
+    expect(planConfirm(sequence('reserve'), level(3), 2)).toEqual({ ok: true, mode: 'held' })
+  })
+
+  it('is a no-op for an order that is already sold', () => {
+    expect(planConfirm(sequence('reserve', 'release', 'sale'), level(0), 1)).toEqual({
+      ok: true,
+      mode: 'idempotent',
+    })
+  })
+
+  it('refuses the late confirmation when another order holds the stock', () => {
+    // Order A's hold was released, but order B reserved every free unit before
+    // the payment for A arrived. Selling A now is the oversell this refuses.
+    const heldByAnother = applyMovement(level(3), 'reserve', 3)
+    if (!heldByAnother.ok) throw new Error('reserve failed')
+    expect(planConfirm(released, heldByAnother.level, 2)).toEqual({ ok: false, error: 'insufficient_stock' })
+
+    // Available is 0, so on_hand never moves: no negative stock, no oversell.
+    expect(applyMovement(heldByAnother.level, 'sale', 2)).toEqual({
+      ok: false,
+      error: 'reserved_exceeds_on_hand',
+    })
+    expect(heldByAnother.level).toEqual({ onHand: 3, reserved: 3 })
+    expect(computeAvailable(heldByAnother.level)).toBe(0)
+  })
+
+  it('refuses when free stock is less than the order, and never oversells', () => {
+    expect(planConfirm(released, level(5, 4), 2)).toEqual({ ok: false, error: 'insufficient_stock' })
+    expect(applyMovement(level(5, 4), 'sale', 2)).toEqual({ ok: false, error: 'reserved_exceeds_on_hand' })
   })
 })
 

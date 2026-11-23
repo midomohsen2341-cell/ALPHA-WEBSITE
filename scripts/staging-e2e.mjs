@@ -196,7 +196,9 @@ async function rpc(name, args) {
   if (error) return { ok: false, error: codeOf(error), raw: error.message }
   // jsonb-returning RPCs
   if (data && typeof data === 'object' && !Array.isArray(data) && 'ok' in data) {
-    if (data.ok !== true) return { ok: false, error: codeOf(data.error) }
+    // Keep the whole jsonb on failure too: a refusal carries flags such as
+    // `late_confirm` that the checks need to see.
+    if (data.ok !== true) return { ok: false, error: codeOf(data.error), data }
     return { ok: true, ...data, data }
   }
   return { ok: true, data }
@@ -938,19 +940,115 @@ modes.guard = async () => {
   const afterRefused = await snapshot(p.id)
   check('the refused reserve held nothing', afterRefused.reserved === afterRelease.reserved, `reserved=${afterRefused.reserved}`)
 
-  const confirm = await rpc('confirm_order_stock', { p_order_id: created.orderId })
-  check('confirm after the failed re-reserve is refused', !confirm.ok, JSON.stringify(confirm.data ?? confirm.error))
-  const afterConfirm = await snapshot(p.id)
-  const finalMoves = await movements(created.orderId)
-  info(`movement(s) at the end: ${describe(finalMoves)}`)
-  check('no sale movement was written', !tally(finalMoves).sale, describe(finalMoves))
-  check('no oversell: on_hand unchanged', afterConfirm.onHand === before.onHand, `${before.onHand} -> ${afterConfirm.onHand}`)
-  check('cache still follows the ledger', afterConfirm.cache === Math.floor(afterConfirm.available), `cache=${afterConfirm.cache}`)
+  // A payment arriving after the release is a legitimate late confirmation:
+  // the money is real, so the sale must go through against free stock and be
+  // flagged, not dropped.
+  const late = await rpc('confirm_order_stock', { p_order_id: created.orderId })
+  check('late confirm after a release is accepted', late.ok, JSON.stringify(late.data ?? late.error))
+  check('late confirm is flagged with late_confirm=true', late.ok && late.data?.late_confirm === true, JSON.stringify(late.data ?? late.error))
+  const afterLate = await snapshot(p.id)
+  const lateMoves = await movements(created.orderId)
+  info(`movement(s) after the late confirm: ${describe(lateMoves)}`)
+  check('late confirm sold the order exactly once', tally(lateMoves).sale === 1, describe(lateMoves))
+  check(
+    'the sale covers both lines',
+    Number(lateMoves.find((m) => m.type === 'sale')?.quantity) === 2,
+    `quantity=${lateMoves.find((m) => m.type === 'sale')?.quantity}`,
+  )
+  check('the already-released hold was not released twice', tally(lateMoves).release === 1, describe(lateMoves))
+  check('on_hand dropped by exactly 2', round(afterLate.onHand - before.onHand) === -2, `${before.onHand} -> ${afterLate.onHand}`)
+  check('on_hand never went negative', afterLate.onHand >= 0, `on_hand=${afterLate.onHand}`)
+  check('nothing is left reserved', afterLate.reserved === afterRelease.reserved, `reserved=${afterLate.reserved}`)
+  check('cache still follows the ledger', afterLate.cache === Math.floor(afterLate.available), `cache=${afterLate.cache}`)
   const row = await order(created.orderId)
-  check('the order was not marked committed', row?.stock_committed === false, `stock_committed=${row?.stock_committed}`)
+  check('the order was marked committed', row?.stock_committed === true, `stock_committed=${row?.stock_committed}`)
 
-  await db.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).eq('id', created.orderId)
+  // ------------------------------------------------------------------------
+  // The same late payment, but another order now holds the free units. Selling
+  // would oversell, so it must be refused and write nothing.
+  // ------------------------------------------------------------------------
+  console.log('\n== GUARD: late confirm with the remaining stock held by another order ==')
+  const topUp = round(2 - afterLate.available)
+  if (topUp > 0) {
+    const refill = await seedUnits(topUp)
+    check('topped the fixture up for the short late confirm', refill.ok, refill.error ?? '')
+  }
+  const beforeShort = await snapshot(p.id)
+  const free = Math.floor(beforeShort.available)
+  check('at least 2 units are free for the short scenario', free >= 2, `available=${beforeShort.available}`)
+  if (free < 2) {
+    console.log('BLOCKED: not enough free stock to set up the short late confirm')
+    process.exitCode = 3
+    return
+  }
+
+  const short = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 2 }],
+    paymentMethod: 'paymob_card',
+    label: 'guard-late-short',
+  })
+  check('short late-confirm order created', short.ok, short.ok ? short.orderNumber : String(short.error))
+  if (!short.ok) return
+  const shortRelease = await rpc('release_order_stock', {
+    p_order_id: short.orderId,
+    p_reason: 'e2e guard: release before the late confirm',
+  })
+  check('short order released', shortRelease.ok, shortRelease.error ?? '')
+
+  // A second pending order takes every free unit, including the two the released
+  // order wants back.
+  const holder = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: free }],
+    paymentMethod: 'paymob_card',
+    label: 'guard-late-holder',
+  })
+  check('a second order holds the remaining stock', holder.ok, holder.ok ? holder.orderNumber : String(holder.error))
+  if (!holder.ok) return
+  const tight = await snapshot(p.id)
+  check(
+    'available is now below the released quantity',
+    tight.available < 2,
+    `available=${tight.available}`,
+  )
+
+  const blocked = await rpc('confirm_order_stock', { p_order_id: short.orderId })
+  check(
+    'late confirm is refused with insufficient_stock',
+    !blocked.ok && blocked.error === 'insufficient_stock',
+    JSON.stringify(blocked.data ?? blocked.error),
+  )
+  check('the refusal is flagged as a late confirm', blocked.data?.late_confirm === true, JSON.stringify(blocked.data ?? blocked.error))
+  const afterBlocked = await snapshot(p.id)
+  const blockedMoves = await movements(short.orderId)
+  info(`movement(s) for the refused order: ${describe(blockedMoves)}`)
+  check('the refused late confirm sold nothing', !tally(blockedMoves).sale, describe(blockedMoves))
+  check('no oversell: on_hand unchanged', afterBlocked.onHand === tight.onHand, `${tight.onHand} -> ${afterBlocked.onHand}`)
+  check('on_hand never went negative', afterBlocked.onHand >= 0, `on_hand=${afterBlocked.onHand}`)
+  check(
+    'the other order still holds its units',
+    afterBlocked.reserved === tight.reserved,
+    `reserved=${afterBlocked.reserved}`,
+  )
+  check('cache still follows the ledger', afterBlocked.cache === Math.floor(afterBlocked.available), `cache=${afterBlocked.cache}`)
+  const shortRow = await order(short.orderId)
+  check('the refused order is not marked committed', shortRow?.stock_committed === false, `stock_committed=${shortRow?.stock_committed}`)
+
+  // Leave the fixture as it was: the holder must not keep units reserved, and
+  // the released order must not keep the extra stock the scenario topped up.
+  const holderRelease = await rpc('release_order_stock', {
+    p_order_id: holder.orderId,
+    p_reason: 'e2e guard: cleanup',
+  })
+  check('holder released during cleanup', holderRelease.ok, holderRelease.error ?? '')
+  await db.from('orders').update({ status: 'cancelled', payment_status: 'cancelled' }).in('id', [short.orderId, holder.orderId])
+  const cleanup = await snapshot(p.id)
+  info(`after cleanup: on_hand=${cleanup.onHand} reserved=${cleanup.reserved} available=${cleanup.available} cache=${cleanup.cache}`)
+  check('cleanup left nothing reserved', cleanup.reserved === before.reserved, `reserved=${cleanup.reserved}`)
+  check('cache still follows the ledger after cleanup', cleanup.cache === Math.floor(cleanup.available), `cache=${cleanup.cache}`)
+
   console.log(`  ORDER_GUARD=${created.orderId}`)
+  console.log(`  ORDER_GUARD_SHORT=${short.orderId}`)
+  console.log(`  ORDER_GUARD_HOLDER=${holder.orderId}`)
 }
 
 modes.g = async () => {
