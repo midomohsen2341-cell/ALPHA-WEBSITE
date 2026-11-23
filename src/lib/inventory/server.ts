@@ -46,12 +46,17 @@ export function normalizeError(message: string | null | undefined): string {
   return text
 }
 
-type JsonRpc = { ok?: boolean; error?: string; idempotent?: boolean }
+type JsonRpc = { ok?: boolean; error?: string; idempotent?: boolean; late_confirm?: boolean }
 
-function unwrapJson(data: unknown): LedgerResultWith<{ idempotent?: boolean }> {
+type JsonResult = { idempotent?: boolean; late_confirm?: boolean }
+
+function unwrapJson(data: unknown): LedgerResultWith<JsonResult> {
   const row = (data ?? null) as JsonRpc | null
   if (!row || row.ok !== true) return { ok: false, error: normalizeError(row?.error) }
-  return row.idempotent === undefined ? { ok: true } : { ok: true, idempotent: row.idempotent }
+  const result: { ok: true } & JsonResult = { ok: true }
+  if (typeof row.idempotent === 'boolean') result.idempotent = row.idempotent
+  if (typeof row.late_confirm === 'boolean') result.late_confirm = row.late_confirm
+  return result
 }
 
 function client() {
@@ -69,8 +74,13 @@ export async function reserveOrderStock(orderId: string): Promise<LedgerResult> 
   }
 }
 
-/** Turns reservations into `sale` movements. Idempotent per order. */
-export async function confirmOrderStock(orderId: string): Promise<LedgerResultWith<{ idempotent?: boolean }>> {
+/**
+ * Turns reservations into `sale` movements. Idempotent per order.
+ *
+ * `late_confirm` is true when the payment arrived after the hold was already
+ * released and the sale was made against free stock instead.
+ */
+export async function confirmOrderStock(orderId: string): Promise<LedgerResultWith<JsonResult>> {
   try {
     const { data, error } = await client().rpc('confirm_order_stock', { p_order_id: orderId })
     if (error) return { ok: false, error: normalizeError(error.message) }
@@ -87,7 +97,7 @@ export async function releaseOrderStock(orderId: string, reason: string): Promis
       p_order_id: orderId,
       p_reason: reason,
     })
-    if (error) return { ok: false, error: normalizeError(error.message) }
+    if (error)     return { ok: false, error: normalizeError(error.message) }
     return unwrapJson(data)
   } catch (error) {
     return { ok: false, error: normalizeError((error as Error).message) }

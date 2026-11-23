@@ -187,6 +187,32 @@ export function checkReserve(movements: readonly { type: MovementType }[]): Rese
   return { ok: true }
 }
 
+export type ConfirmPlan =
+  | { ok: true; mode: 'idempotent' | 'held' | 'late_confirm' }
+  | { ok: false; error: 'insufficient_stock' }
+
+/**
+ * What `confirm_order_stock` must do for one order line, mirroring migration
+ * 20261121000005.
+ *
+ * A live hold is released and sold (`held`). An order that was already sold is
+ * a no-op (`idempotent`). An order whose hold is gone — expired, cancelled, or
+ * released by an earlier failed payment — is a legitimate late payment: it sells
+ * only when free stock covers it (`late_confirm`), otherwise it is refused with
+ * `insufficient_stock` and no movement is written.
+ */
+export function planConfirm(
+  movements: readonly { type: MovementType }[],
+  level: StockLevel,
+  quantity: number,
+): ConfirmPlan {
+  const state = reservationState(movements)
+  if (state === 'committed') return { ok: true, mode: 'idempotent' }
+  if (state === 'active') return { ok: true, mode: 'held' }
+  if (computeAvailable(level) < roundQuantity(quantity)) return { ok: false, error: 'insufficient_stock' }
+  return { ok: true, mode: 'late_confirm' }
+}
+
 /** `products.stock`: the floor of available units across every warehouse. */
 export function cacheFromLevels(levels: readonly StockLevel[]): number {
   const total = levels.reduce((sum, level) => sum + computeAvailable(level), 0)
