@@ -1619,7 +1619,10 @@ modes.all = async () => {
   // G runs first, while the product is still empty; legacy runs last because it
   // deliberately bypasses the ledger.
   // `l` is left out: it needs a running app with a staging-only HMAC secret.
-  for (const m of ['preflight', 'g', 'seed', 'a', 'c', 'd', 'e', 'f', 'guard', 'h', 'i', 'k', 'legacy', 'rls', 'j-setup']) {
+  // `j-setup` is left out too: each run would seed two more units and leave two
+  // more holds behind, so J stays a deliberate two-step of its own (j-setup, the
+  // manual created_at update, j-verify).
+  for (const m of ['preflight', 'g', 'seed', 'a', 'c', 'd', 'e', 'f', 'guard', 'h', 'i', 'k', 'legacy', 'rls']) {
     await modes[m]()
   }
 }
