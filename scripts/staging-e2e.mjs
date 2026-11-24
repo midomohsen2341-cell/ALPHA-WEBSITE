@@ -1495,6 +1495,40 @@ modes.legacy = async () => {
   console.log(`  ORDER_LEGACY=${res.orderId}`)
 }
 
+/*
+ * Telling a permission decision apart from a broken probe.
+ *
+ * `anon` access is proven by the DATABASE saying no (SQLSTATE 42501 / "permission
+ * denied") or by RLS filtering every row out. Anything else — an invalid API key,
+ * an expired JWT, a 401, DNS/TLS/timeout — means the probe never reached the
+ * policies, so the only honest outcome is BLOCKED. The old version counted any
+ * error as "anon cannot read", which turned a wrong key into a PASS.
+ */
+const DENIAL_TEXT = /permission denied|insufficient privilege|row-level security/i
+const AUTH_TEXT =
+  /invalid api key|no api key|missing api key|apikey|invalid jwt|jwt expired|jwt is invalid|jwt malformed|unauthorized|not authenticated|invalid signature|invalid claim/i
+const TRANSPORT_TEXT = /fetch failed|failed to fetch|network|econnrefused|enotfound|eai_again|etimedout|socket hang up|connection|timeout|aborted/i
+
+function rlsVerdict(error) {
+  const code = String(error?.code ?? '')
+  const message = String(error?.message ?? error ?? '')
+  const status = Number(error?.status ?? 0)
+  const name = String(error?.name ?? '')
+  const text = `${code} ${message}`
+  const withStatus = `${status ? `HTTP ${status} ` : ''}${message || 'no message'}`
+  // A real denial comes first: PostgREST answers 42501 with "permission denied"
+  // and never with an auth phrase.
+  if (code === '42501' || DENIAL_TEXT.test(text)) return { kind: 'denied', detail: `${code ? `${code} ` : ''}${message}` }
+  if (AUTH_TEXT.test(text) || status === 401 || name === 'AuthRetryableFetchError') return { kind: 'auth', detail: withStatus }
+  if (TRANSPORT_TEXT.test(text) || name === 'AuthUnknownError') return { kind: 'transport', detail: withStatus }
+  if (code === 'PGRST202' || /schema cache/i.test(text)) return { kind: 'hidden', detail: withStatus }
+  return { kind: 'unknown', detail: withStatus }
+}
+
+function blockRls(why, detail) {
+  console.log(`BLOCKED: ${why}${detail ? ` (${detail})` : ''}`)
+}
+
 modes.rls = async () => {
   console.log('\n== 3. RLS with the anon key ==')
   if (!anonKey) {
@@ -1504,12 +1538,67 @@ modes.rls = async () => {
     process.exitCode = 3
     return
   }
-  const anon = createClient(stagingUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } })
-  for (const table of ['warehouses', 'stock_levels', 'stock_movements']) {
-    const { data, error } = await anon.from(table).select('*').limit(1)
-    const blocked = Boolean(error) || (data ?? []).length === 0
-    check(`anon cannot read ${table}`, blocked, error ? `error: ${error.message}` : `${(data ?? []).length} row(s) returned`)
+  // A trailing newline or quotes around the value produce a 401 that looks
+  // exactly like a denial, so never let a malformed key reach the probes.
+  if (!/^[A-Za-z0-9._-]+$/.test(anonKey)) {
+    console.log('BLOCKED: STAGING_SUPABASE_ANON_KEY contains whitespace or quotes; it cannot be a valid key.')
+    console.log('Nothing was contacted. Fix the value in .env.staging.local and re-run `rls`.')
+    process.exitCode = 3
+    return
   }
+  const anon = createClient(stagingUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  // Sanity call first: `categories` is public (categories_public_read), so a
+  // successful read proves the key and the transport work. Without it, an error
+  // on the probes below would say nothing about RLS.
+  const sanity = await anon.from('categories').select('id').limit(1)
+  if (sanity.error) {
+    const verdict = rlsVerdict(sanity.error)
+    blockRls('the anon key could not read the public categories table', `${verdict.kind}: ${verdict.detail}`)
+    console.log('  An auth/transport failure is not an RLS result; nothing about anon access was verified.')
+    console.log('  Fix STAGING_SUPABASE_ANON_KEY (staging project settings) and re-run `rls`.')
+    process.exitCode = 3
+    return
+  }
+  check(
+    'the anon key works (public categories read)',
+    true,
+    `${(sanity.data ?? []).length} row(s) returned; the key was accepted`,
+  )
+
+  /** Runs one probe; returns 'ok' to continue or 'stop' after BLOCKED. */
+  const probe = async (label, failureLabel, call) => {
+    const { data, error } = await call()
+    if (!error) {
+      // No error means the policies (or the grant) let this through.
+      const rows = (data ?? []).length
+      check(label, rows === 0, rows === 0 ? 'RLS filtered every row' : `${rows} row(s) returned for anon`)
+      return 'ok'
+    }
+    const verdict = rlsVerdict(error)
+    if (verdict.kind === 'denied') {
+      check(label, true, `denied: ${verdict.detail}`)
+      return 'ok'
+    }
+    if (verdict.kind === 'hidden') {
+      console.log(`BLOCKED: ${failureLabel} (${verdict.detail})`)
+      console.log('  The function is not exposed to anon at all, which the RPC path cannot tell apart from')
+      console.log('  a missing function; confirm EXECUTE is revoked in SQL before calling this verified.')
+    } else {
+      console.log(`BLOCKED: ${failureLabel} (${verdict.kind}: ${verdict.detail})`)
+      console.log('  An auth/transport failure is not a permission denial; nothing about RLS was verified.')
+    }
+    process.exitCode = 3
+    return 'stop'
+  }
+
+  for (const table of ['warehouses', 'stock_levels', 'stock_movements']) {
+    const out = await probe(`anon cannot read ${table}`, `the anon read of ${table} failed for a non-RLS reason`, () =>
+      anon.from(table).select('*').limit(1),
+    )
+    if (out === 'stop') return
+  }
+
   const calls = [
     ['adjust_stock', { p_product_id: null, p_quantity: 1, p_reason: 'anon probe' }],
     ['reserve_order_stock', { p_order_id: null }],
@@ -1517,9 +1606,12 @@ modes.rls = async () => {
     ['apply_stock_movement', { p_product_id: null, p_type: 'adjustment', p_quantity: 1, p_reason: 'anon probe' }],
   ]
   for (const [name, args] of calls) {
-    const { error } = await anon.rpc(name, args)
-    const denied = Boolean(error) && /permission|not exist|denied|schema|function/i.test(error.message)
-    check(`anon cannot execute ${name}`, denied, error ? error.message : 'it ran!')
+    const out = await probe(
+      `anon cannot execute ${name}`,
+      `the anon call to ${name} did not reach a permission decision`,
+      () => anon.rpc(name, args),
+    )
+    if (out === 'stop') return
   }
 }
 
