@@ -3,7 +3,7 @@
  *
  *   STAGING_CONFIRM=alpha-staging node scripts/staging-e2e.mjs preflight
  *   STAGING_CONFIRM=alpha-staging node scripts/staging-e2e.mjs a
- *   ...  c | d | e | f | g | h | i | guard | j-setup | j-verify | k | l | legacy | rls | release | all
+ *   ...  c | d | e | f | g | h | i | guard | j-setup | j-verify | k | m | l | legacy | rls | release | all
  *
  * `l` is the only mode that needs the app: it posts to a running `next dev` on
  * E2E_APP_URL with E2E_PAYMOB_HMAC_SECRET (a random staging-only value). It
@@ -1294,6 +1294,80 @@ modes.k = async () => {
 }
 
 /* -------------------------------------------------------------------------- */
+/* M: cancelling a confirmed COD order returns its stock                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The bug this covers: COD is committed at placement, so `release_order_stock`
+ * answered `already_committed` on cancel and the units stayed sold. The admin
+ * action now decides first and returns the units (`sale_return`) when the order
+ * has not shipped, then writes the status.
+ *
+ * The scenario repeats that order of operations, because the action itself
+ * needs a request (headers/rate limit) and cannot be called from here.
+ */
+modes.m = async () => {
+  console.log('\n== M: cancel a confirmed COD order returns the stock ==')
+  const p = await loadProduct()
+  const seeded = await seedUnits(1)
+  check('seeded 1 unit for a baseline', seeded.ok, seeded.error ?? '')
+  const before = await snapshot(p.id)
+
+  const created = await createOrderLikePlaceOrder({
+    items: [{ slug: p.slug, quantity: 1 }],
+    paymentMethod: 'cod',
+    label: 'M',
+  })
+  check('confirmed COD order created', created.ok, created.ok ? created.orderNumber : String(created.error))
+  if (!created.ok) return
+
+  const placed = await order(created.orderId)
+  check(
+    'stock was committed at placement, not on delivery',
+    placed?.stock_committed === true,
+    `stock_committed=${placed?.stock_committed}`,
+  )
+  const sold = await snapshot(p.id)
+  check('the unit is sold (on_hand down by 1)', sold.onHand === round(before.onHand - 1), `${before.onHand} -> ${sold.onHand}`)
+  check('placement left no reservation behind', sold.reserved === 0, `reserved=${sold.reserved}`)
+
+  // Step 1 of the action: committed + not shipped + a reason => return.
+  const returned = await rpc('return_order_stock', {
+    p_order_id: created.orderId,
+    p_reason: 'e2e M: cancelled before shipping',
+  })
+  check('return accepted', returned.ok, returned.error ?? '')
+
+  // Step 2: the status write, after the movement.
+  const { error: statusError } = await db.from('orders').update({ status: 'cancelled' }).eq('id', created.orderId)
+  check('status written after the stock movement', !statusError, statusError?.message ?? '')
+
+  const moves = await movements(created.orderId)
+  info(`movement(s): ${describe(moves)}`)
+  check('exactly one sale_return for the line', (tally(moves).sale_return ?? 0) === 1, describe(moves))
+
+  const after = await snapshot(p.id)
+  check('on_hand is back to the pre-order level', after.onHand === round(before.onHand), `${sold.onHand} -> ${after.onHand}`)
+  check('reserved is still 0', after.reserved === 0, `reserved=${after.reserved}`)
+  check('cache equals the ledger', after.cache === Math.floor(after.available), `cache=${after.cache} available=${after.available}`)
+  check('the order is cancelled', (await order(created.orderId))?.status === 'cancelled')
+
+  // Idempotency: a repeat (double submit, or the action re-run after a failed
+  // status write) must not put the units back twice.
+  const again = await rpc('return_order_stock', { p_order_id: created.orderId, p_reason: 'e2e M: repeat' })
+  check('a repeat is accepted, not an error', again.ok, again.error ?? '')
+  const repeat = await snapshot(p.id)
+  const repeatMoves = await movements(created.orderId)
+  check(
+    'a repeat moves no stock',
+    repeat.onHand === after.onHand && repeat.cache === after.cache,
+    `${after.onHand} -> ${repeat.onHand}`,
+  )
+  check('still exactly one sale_return row', (tally(repeatMoves).sale_return ?? 0) === 1, describe(repeatMoves))
+  console.log(`  ORDER_M=${created.orderId}`)
+}
+
+/* -------------------------------------------------------------------------- */
 /* L: Paymob webhook HANDLER LOGIC                                            */
 /* -------------------------------------------------------------------------- */
 
@@ -1673,6 +1747,9 @@ modes.all = async () => {
   // `j-setup` is left out too: each run would seed two more units and leave two
   // more holds behind, so J stays a deliberate two-step of its own (j-setup, the
   // manual created_at update, j-verify).
+  // `m` is left out so this list keeps its documented length; run it on its own
+  // after touching the cancel/refund path (it is self-balancing: it seeds one
+  // unit and returns it).
   for (const m of ['preflight', 'g', 'seed', 'a', 'c', 'd', 'e', 'f', 'guard', 'h', 'i', 'k', 'legacy', 'rls']) {
     await modes[m]()
   }
