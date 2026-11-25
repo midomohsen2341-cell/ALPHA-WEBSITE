@@ -226,10 +226,19 @@ flag change is followed by a mandatory redeploy.
    Expected in `stock_levels`: `reserved` ends at 0, `on_hand` down by 1,
    `products.stock` down by 1 (one decrement, not two), `orders.stock_committed
    = true`, status `confirmed`, `order_status_history` has `COD order placed`.
-   Then cancel it from `/admin/orders`: status becomes `cancelled`, and **no
-   `release` row is added** — `release_order_stock` answers `already_committed`
-   and stock stays at the lower value. That is intended: units come back only on
-   **Refund** with a reason (`sale_return`), after inspection.
+   Then cancel it from `/admin/orders` **with a reason in the note field**:
+   COD is committed at placement, so the cancel is now a return, not a release.
+   Expected: a **fourth** row `sale_return` of 1 with your note as the reason,
+   status `cancelled`, `on_hand` and `products.stock` back to the pre-order
+   value, `reserved` still 0, and the form reports *"Order cancelled and the
+   stock was returned"*. The note is mandatory here — an empty note is refused
+   with *"A reason is required for this change"* and nothing is written.
+   Repeat the save: the unique `(type, ref_id, product_id)` index absorbs it, so
+   it is a no-op and a second `sale_return` must not appear.
+   Negative case, same session: mark another order `shipped`, then cancel it.
+   Expected: status changes, **no** movement, and the amber warning *"Stock was
+   NOT returned…"*. Units of a shipped/delivered order come back only through
+   **Refund** with a reason, after inspection.
 3. Smoke test B — **one real Paymob payment** (live keys, minimum amount) plus a
    refund.
    Expected: `reserve` at checkout, then `release` + `sale` on the success
@@ -317,6 +326,7 @@ Fastest and always first: **flag off + redeploy**.
 | Backup | `01` ran, all counts `MATCH`, `02` readable | take the backup again |
 | Preconditions | `00` all PASS, `04` all PASS, `09` saved | stop; investigate the FAIL |
 | Migrations | `05`, `06`, `07`, `08` all PASS | stop at the failing migration; do not continue to deploy |
+| COD cancel | cancelling a confirmed, unshipped COD order with a reason writes one `sale_return`, restores `on_hand`/cache to the pre-order value, and a second save adds nothing; a shipped order shows the "stock NOT returned" warning and moves nothing | keep the flag at 0; tell the team that cancelling now needs a reason and what it does |
 | Reconcile | `20` `TOTAL … PASS` | stop; no deploy |
 | Paymob live test | one real payment + refund observed with the expected movements | keep the flag at 0 |
 | Shipping 4 | not applied; pricing decision recorded | do not sneak it in |
