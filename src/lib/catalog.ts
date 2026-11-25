@@ -13,8 +13,16 @@ export type CategorySlug =
   | 'ups'
   | 'accessories'
 
+/**
+ * A main-category slug as the storefront receives it. The bundled rows use one
+ * of the ten `CategorySlug` values, but a database row can carry any slug, so
+ * the type stays open: the UI keeps the row and falls back where it only has
+ * artwork or copy for the known slugs.
+ */
+export type CategoryKey = CategorySlug | (string & {})
+
 export type Category = {
-  slug: CategorySlug
+  slug: CategoryKey
   name: LocalizedText
   tagline: LocalizedText
   summary: LocalizedText
