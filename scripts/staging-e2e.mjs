@@ -3,7 +3,7 @@
  *
  *   STAGING_CONFIRM=alpha-staging node scripts/staging-e2e.mjs preflight
  *   STAGING_CONFIRM=alpha-staging node scripts/staging-e2e.mjs a
- *   ...  c | d | e | f | g | h | i | guard | j-setup | j-verify | k | l | legacy | rls | all
+ *   ...  c | d | e | f | g | h | i | guard | j-setup | j-verify | k | l | legacy | rls | release | all
  *
  * `l` is the only mode that needs the app: it posts to a running `next dev` on
  * E2E_APP_URL with E2E_PAYMOB_HMAC_SECRET (a random staging-only value). It
@@ -1613,6 +1613,57 @@ modes.rls = async () => {
     )
     if (out === 'stop') return
   }
+}
+
+/*
+ * Clears holds a previous run left behind (a `l` run that stopped half way, for
+ * example). It only touches orders this harness created, still unpaid, and not
+ * COD: a COD order commits at creation, so one that is still pending/pending
+ * cannot be holding a reservation. One RPC per order, nothing else is written.
+ */
+modes.release = async () => {
+  console.log('\n== release: clear leftover harness holds ==')
+
+  const { data: rows, error } = await db
+    .from('orders')
+    .select('id,order_number,status,payment_status,payment_method')
+    .like('order_number', 'E2E-%')
+    .eq('status', 'pending')
+    .eq('payment_status', 'pending')
+    .neq('payment_method', 'cod')
+    .order('created_at', { ascending: true })
+  if (error) {
+    check('leftover orders readable', false, error.message)
+    return
+  }
+
+  const leftovers = rows ?? []
+  info(`${leftovers.length} leftover pending harness order(s)`)
+  for (const o of leftovers) {
+    const out = await rpc('release_order_stock', {
+      p_order_id: o.id,
+      p_reason: 'e2e cleanup: release a leftover hold',
+    })
+    // A second run finds the same rows. `reservation_already_released` and
+    // `already_committed` both mean the RPC has nothing left to release here,
+    // which is a clean state, not a failure.
+    const clean = !out.ok && (out.error === 'reservation_already_released' || out.error === 'already_committed')
+    const line = out.ok ? 'released' : clean ? `nothing to release (${out.error})` : `ERROR ${out.error}`
+    console.log(`  ${o.order_number}  ${line}`)
+    check(`${o.order_number}: hold released`, out.ok || clean, out.ok ? '' : out.error)
+  }
+
+  const p = await loadProduct()
+  const after = await snapshot(p.id)
+  // The scenario baselines start from zero: no order outside the run holds a
+  // unit of the fixture. After every leftover hold is released it must be there
+  // again, and the cached column must still equal the ledger.
+  check(`${p.slug} reserved is back to the baseline`, after.reserved === 0, `reserved=${after.reserved}`)
+  check(
+    'cache still follows the ledger',
+    after.cache === Math.floor(after.available),
+    `cache=${after.cache} available=${after.available}`,
+  )
 }
 
 modes.all = async () => {
