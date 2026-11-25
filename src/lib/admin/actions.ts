@@ -13,11 +13,23 @@ import { collectFieldErrors, resolveStatus } from './product-form'
 import { escapeLike, nextCopySlug, toSlugBase } from './slug'
 import { inventoryLedgerEnabled } from '@/lib/inventory/flag'
 import { adjustStock, releaseOrderStock, returnOrderStock } from '@/lib/inventory/server'
+import {
+  cancelStockMessage,
+  cancelStockWarning,
+  isBenignStockError,
+  planCancelStock,
+  type CancelStockOutcome,
+} from './order-stock'
 
 export type ActionResult = {
   ok: boolean
   error?: string
   message?: string
+  /**
+   * A success the operator still has to act on (translated from
+   * `admin.form.warnings`), e.g. a cancel that could not return stock.
+   */
+  warning?: string
   /** Per-field message codes, keyed by form input name (`nameEn`, `price`, …). */
   fields?: Record<string, string>
 }
@@ -65,6 +77,25 @@ const orderStatusSchema = z.object({
  * Updates the fulfilment status only. Totals, payment status/state and stock
  * commitment are never accepted from this form; the database trigger
  * `guard_order_financial_fields` rejects them for non-admins as well.
+ *
+ * Stock and status are written in this order, and only in this order:
+ *
+ *   1. read the order and decide what the change means for stock
+ *      (`planCancelStock`) — a cancel that must return units without a reason
+ *      stops here, before anything is written;
+ *   2. move the stock (release / `sale_return`) for a cancel;
+ *   3. write the new status;
+ *   4. write history + audit, then report which of the two happened.
+ *
+ * It is ledger-first on purpose. The RPCs are idempotent (`release` answers
+ * `already_released`/`already_committed`, `sale_return` is absorbed by the
+ * `(type, ref_id, product_id)` unique index), so a retry after a failed status
+ * write repeats a no-op instead of moving stock twice. It also means a refused
+ * movement (a real ledger failure) leaves the order exactly as it was, and the
+ * error reaches the form instead of being swallowed.
+ *
+ * The refund path is deliberately unchanged: it still writes the status first
+ * and then returns the units with the note as the reason.
  */
 export async function updateOrderStatusAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const auth = await authorize(['admin', 'editor', 'support'])
@@ -93,6 +124,51 @@ export async function updateOrderStatusAction(_prev: ActionResult | null, formDa
     // inspection, so the admin has to say why.
     if (ledger && status === 'refunded' && !reason) return fail('reasonRequired')
 
+    // Step 1: what does a cancel mean for stock? Decided before any write, so
+    // an order that must return units without a reason is refused untouched.
+    const cancelPlan =
+      ledger && status === 'cancelled'
+        ? planCancelStock({
+            ledger,
+            stockCommitted: Boolean(before.stock_committed),
+            currentStatus: before.status,
+            reason,
+          })
+        : null
+    if (cancelPlan?.action === 'reason_required') return fail('reasonRequired')
+
+    // Step 2: stock first — see the note above the function for why.
+    let stockEffect: string | undefined
+    let message: string | undefined
+    let warning: string | undefined
+
+    if (cancelPlan && cancelPlan.action !== 'none') {
+      if (cancelPlan.action === 'return') {
+        const returned = await returnOrderStock(orderId, reason)
+        // `not_committed` means the units were never sold: benign, and the
+        // cancel still has to go through.
+        if (!returned.ok && !isBenignStockError(returned.error)) return fail(returned.error)
+        const outcome: CancelStockOutcome = returned.ok ? 'returned' : 'nothing_to_do'
+        stockEffect = returned.ok ? 'sale_return' : returned.error
+        message = cancelStockMessage(outcome)
+      } else if (cancelPlan.action === 'release') {
+        const released = await releaseOrderStock(orderId, reason || 'Order cancelled by admin')
+        if (!released.ok && !isBenignStockError(released.error)) return fail(released.error)
+        const outcome: CancelStockOutcome = released.ok ? 'released' : 'nothing_to_do'
+        stockEffect = released.ok ? 'released' : released.error
+        message = cancelStockMessage(outcome)
+      } else {
+        // Committed and already shipped/delivered: the units are sold. Calling
+        // release here would only echo `already_committed`, so it is skipped;
+        // the operator gets an explicit warning instead of a silent success.
+        const outcome: CancelStockOutcome = 'kept_shipped'
+        stockEffect = outcome
+        message = cancelStockMessage(outcome)
+        warning = cancelStockWarning(outcome) ?? undefined
+      }
+    }
+
+    // Step 3: the status itself.
     const { data: updated, error } = await supabase
       .from('orders')
       .update({ status })
@@ -102,22 +178,16 @@ export async function updateOrderStatusAction(_prev: ActionResult | null, formDa
     if (error) return fail(errorCode(error))
     if (!updated) return fail('forbidden')
 
-    // Ledger follow-through. Best-effort and never allowed to undo the status
-    // change: the failure is surfaced in the audit entry and the server log.
-    let stockEffect: string | undefined
-    if (ledger) {
-      if (status === 'cancelled') {
-        const released = await releaseOrderStock(orderId, reason || 'Order cancelled by admin')
-        if (!released.ok) stockEffect = released.error
-        else stockEffect = 'released'
-      } else if (status === 'refunded') {
-        const returned = await returnOrderStock(orderId, reason)
-        if (returned.ok) {
-          stockEffect = 'sale_return'
-        } else {
-          const released = await releaseOrderStock(orderId, reason)
-          stockEffect = released.ok ? 'released' : returned.error
-        }
+    // Refunds keep the behaviour they always had: the status is already saved,
+    // then the units come back with the note as the reason (a release is the
+    // fallback for an order that was never committed).
+    if (ledger && status === 'refunded') {
+      const returned = await returnOrderStock(orderId, reason)
+      if (returned.ok) {
+        stockEffect = 'sale_return'
+      } else {
+        const released = await releaseOrderStock(orderId, reason)
+        stockEffect = released.ok ? 'released' : returned.error
       }
       if (stockEffect && /insufficient|not_committed|already_committed/.test(stockEffect)) {
         console.warn('[admin] stock follow-up for', orderId, 'returned', stockEffect)
@@ -150,6 +220,7 @@ export async function updateOrderStatusAction(_prev: ActionResult | null, formDa
     })
 
     refresh(locale, '/admin', '/admin/orders', `/admin/orders/${orderId}`)
+    if (message) return warning ? { ok: true, message, warning } : { ok: true, message }
     return ok('statusSaved')
   } catch (error) {
     return fail((error as Error).message || 'failed')

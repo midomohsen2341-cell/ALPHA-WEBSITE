@@ -710,8 +710,15 @@
         "reserved_exceeds_on_hand": "المحجوز لا يمكن أن يتجاوز الرصيد الفعلي.",
         "reason_required": "السبب مطلوب لهذا التغيير."
       },
+      "warnings": {
+        "stockKeptAfterShipping": "المخزون لم يُرجع: الطلب تم شحنه أو تسليمه بالفعل، فالوحدات تظل محسوبة كمبيعة. أرجعها من مسار الاسترداد مع سبب بعد الفحص."
+      },
       "messages": {
         "saved": "تم الحفظ",
+        "statusSavedStockReturned": "تم إلغاء الطلب وأُرجع المخزون",
+        "statusSavedStockReleased": "تم إلغاء الطلب وفُكّ الحجز",
+        "statusSavedStockKept": "تم إلغاء الطلب",
+        "statusSavedStockNothing": "تم إلغاء الطلب. لم يكن هناك مخزون لتحريكه",
         "statusSaved": "تم تحديث حالة الطلب",
         "productSaved": "تم تحديث المنتج",
         "productCreated": "تم إنشاء المنتج",

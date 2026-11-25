@@ -47,6 +47,16 @@ export function ActionForm({ action, children, submitLabel, className, compact }
             {t.has(`messages.${state.message}`) ? t(`messages.${state.message}`) : t('messages.saved')}
           </p>
         ) : null}
+        {/*
+          A success that still needs the operator's attention — for example a
+          cancel that could not return stock. Same slot, amber, its own key
+          namespace so it never reads as a failure.
+        */}
+        {state?.ok && state.warning ? (
+          <p role="status" className="text-xs font-medium text-amber-600">
+            {t.has(`warnings.${state.warning}`) ? t(`warnings.${state.warning}`) : state.warning}
+          </p>
+        ) : null}
       </div>
     </form>
   )

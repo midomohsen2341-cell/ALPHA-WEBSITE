@@ -710,8 +710,15 @@
         "reserved_exceeds_on_hand": "Reserved units cannot exceed the on-hand count.",
         "reason_required": "A reason is required for this change."
       },
+      "warnings": {
+        "stockKeptAfterShipping": "Stock was NOT returned: this order already shipped or was delivered, so the units stay sold. Return them through a refund with a reason after inspection."
+      },
       "messages": {
         "saved": "Saved",
+        "statusSavedStockReturned": "Order cancelled and the stock was returned",
+        "statusSavedStockReleased": "Order cancelled and the reservation was released",
+        "statusSavedStockKept": "Order cancelled",
+        "statusSavedStockNothing": "Order cancelled. There was no stock left to move",
         "statusSaved": "Order status updated",
         "productSaved": "Product updated",
         "productCreated": "Product created",
