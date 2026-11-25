@@ -10,6 +10,11 @@
 --   paid but not committed .... 0 after the webhook has run
 --   duplicate reserves ........ 0
 
+-- Migration 6 adds pg_cron. Row 11 reads cron.job / cron.job_run_details, so
+-- this file needs pg_cron installed: on a project without it the whole query
+-- errors. That is the diagnosis, and docs/rollout/10-verify-cron.sql isolates
+-- the same checks in a smaller file.
+
 with lvl as (
   select product_id, sum(on_hand) as on_hand, sum(reserved) as reserved
     from public.stock_levels
@@ -112,5 +117,18 @@ select metric, value, threshold from (
                                        where m.type = 'release' and m.ref_type = 'order' and m.ref_id = o.id)),
                   '0'),
          '< 30'
+
+  union all
+  select 11, 'cron release-expired-reservations (active / failed runs 24h)',
+         coalesce((select (count(*) > 0)::text
+                     from cron.job where jobname = 'release-expired-reservations'), 'false')
+         || ' / ' ||
+         (select count(*)::text
+            from cron.job_run_details d
+            join cron.job j on j.jobid = d.jobid
+           where j.jobname = 'release-expired-reservations'
+             and d.status = 'failed'
+             and d.start_time > now() - interval '24 hours'),
+         'true / 0'
 ) t
 order by sort;
