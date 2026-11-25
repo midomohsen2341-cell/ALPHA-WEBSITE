@@ -33,6 +33,7 @@ memory where the docs could be checked.
 | `ORDER_TOKEN_SECRET` | yes | server | no | yes | new 32-byte random value (`openssl rand -hex 32`) | its own value, different from production | dev value, 32+ chars |
 | `APP_SURFACE` | no | server | no | yes | empty / `public` | empty / `public` | empty |
 | `ADMIN_HOST` | no | server | no | yes | unset (or the admin host, on the backoffice project) | unset | unset |
+| `INVENTORY_LEDGER` | no | server | no | yes | `0` (or unset) until the ledger rollout reaches deploy 2, then `1` — see `docs/PRODUCTION_ROLLOUT.md` §6.2. Read at runtime, but Vercel applies env changes only on a **new deployment**, so every change in either direction needs a redeploy; setting it back to `0` is the first rollback step (§7) | leave unset / `0` (the staging database has the ledger objects after the dry run, but the flag off keeps staging on the legacy path unless you are testing the ledger) | unset, or `1` against a local database with `supabase/migrations` applied |
 | `RESEND_API_KEY` | no | server | no | yes | production key | test key or unset (emails are skipped) | optional |
 | `EMAIL_FROM` | no | server | no | yes | `Alpha Solutions <orders@alpha-eg.com>` | any placeholder sender | optional |
 | `ADMIN_ORDER_EMAIL` | no | server | no | yes | orders inbox | a test inbox | optional |

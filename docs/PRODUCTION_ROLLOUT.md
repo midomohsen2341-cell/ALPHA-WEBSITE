@@ -8,7 +8,7 @@ production, no SQL was run from the agent, and no source file was changed.
 | | |
 | --- | --- |
 | Code branch | `feat/inventory-ledger` (21 commits ahead of `origin/master` `f6a2f76`, **not merged, not pushed**) |
-| Migrations in scope | `20261120000001_inventory_core`, `20261120000002_inventory_opening_balance`, `20261121000003_reserve_guard`, `20261121000005_late_confirm` |
+| Migrations in scope | `20261120000001_inventory_core`, `20261120000002_inventory_opening_balance`, `20261121000003_reserve_guard`, `20261121000005_late_confirm`, `20261121000006_cron_release_expired` |
 | Migration out of scope | `20261121000004_shipping_rates_null_city` — excluded until the shipping pricing decision is made (§1) |
 | Feature flag | `INVENTORY_LEDGER` — only the literal `1` enables it (`src/lib/inventory/flag.ts`) |
 | Production stack | Vercel Pro + Next.js 16, Supabase Postgres (Free: **no PITR**) |
@@ -37,7 +37,7 @@ Confirm every row before touching production. A single FAIL is a no-go.
 | 1.11 | Admin shipping form cannot re-introduce a blank city | `updateShippingRateAction` (`src/lib/admin/actions.ts`) updates only `rate`, `estimated_days_min`, `estimated_days_max`, `is_active` — it never writes `city` | ✅ verified in code. The form can neither create a governorate row nor write `''`; blank/duplicate rows can only come from SQL. Count them with check 16–17 of `00-verify-before-any.sql` |
 | 1.12 | Backup taken and verified | §2 | ⏳ to run |
 | 1.13 | Read-only preconditions all PASS | §3 (`00`, `09`) | ⏳ to run |
-| 1.14 | Expired-hold sweep has an owner | `release_expired_reservations(50)` is a manual RPC; `vercel.json` declares no `crons` and the repo has no scheduler | ⚠️ Decide who/what runs it (Vercel Cron calling a protected route, or an admin SQL run). Without it, abandoned online holds stay reserved until a webhook failure or a manual run |
+| 1.14 | Expired-hold sweep is scheduled | `supabase/migrations/20261121000006_cron_release_expired.sql` schedules `release_expired_reservations()` every 5 minutes with pg_cron (§4, step 5) | ✅ **Resolved by migration 6** — no manual RPC run is needed once the job exists; `vercel.json` still declares no `crons`, which no longer matters. Two conditions remain: pg_cron must be available on the plan, and the job must be re-created by hand in **every** environment (it lives in the database, not in `public`). Confirm with `10-verify-cron.sql` |
 | 1.15 | Maintenance window agreed | Opening balance must run with checkout paused; migrations 1+2 are applied minutes apart | ⏳ |
 | 1.16 | Rollback owner + backup location known | §7 | ⏳ |
 
@@ -139,13 +139,17 @@ verification file is written as one statement).
 | 3 | `supabase/migrations/20261121000003_reserve_guard.sql` | **WRITES** — `create or replace` of the four order wrappers only; no data | `docs/rollout/07-verify-after-migration-3.sql` | all PASS; `reservation_already_released` and `group by product_id` present in the installed bodies |
 | — | ~~`20261121000004_shipping_rates_null_city.sql`~~ | **EXCLUDED** — pricing decision pending (§1.10). Do not apply | — | — |
 | 4 (migration 5) | `supabase/migrations/20261121000005_late_confirm.sql` | **WRITES** — `create or replace` of `confirm_order_stock` only | `docs/rollout/08-verify-after-migration-5.sql` | all PASS; `late_confirm`, `v_late`, `insufficient_stock`, `stock_levels` present |
+| 5 (migration 6) | `supabase/migrations/20261121000006_cron_release_expired.sql` | **WRITES** — `create extension if not exists pg_cron`, unschedules any old job of the same name, then `cron.schedule('release-expired-reservations', '*/5 * * * *', …)`. No table, no column, no function, no data | `docs/rollout/10-verify-cron.sql` (`10`) | all PASS; job exists and is active, schedule `*/5 * * * *`, command calls `release_expired_reservations`, 0 failed runs in the last hour |
 
 Notes that matter while applying:
 
 - The SQL Editor does not wrap a file in a transaction for you. Migration 4
   (`shipping_rates`) has an explicit `begin;`/`commit;`; migrations 1, 2, 3 and 5
   are a single statement each (`do $$ … $$` or a series of `create or replace`)
-  and are atomic per statement. Migration 1 is several statements: if one fails,
+  and are atomic per statement; migration 6 is three statements (`create
+  extension`, a `do` block that unschedules the old job, then `cron.schedule`),
+  and the SQL Editor shows only the last one — run `10` afterwards to confirm all
+  three landed. Migration 1 is several statements: if one fails,
   re-running the file is safe (`if not exists` / `create or replace` / idempotent
   seed), and `05` tells you where it stopped.
 - Between migration 1 and migration 2 the app must stay on the legacy path
@@ -153,6 +157,15 @@ Notes that matter while applying:
 - Migration 2 inserts one `opening_balance` movement per product with
   `stock > 0`. Products at 0 get a level row of 0 and no movement — that is
   expected and `06` check 1 accounts for it.
+- Migration 6 is the only step that is **per database, not per repository**:
+  the job is a row in that database's `cron` schema. A Supabase restore, a new
+  branch database or the staging project starts without it, so run the file
+  again there. Re-running it is safe — it unschedules the old job first, so the
+  schedule is replaced rather than duplicated.
+- Migration 6 is also the only step that can fail for a **plan** reason:
+  `create extension if not exists pg_cron` must be permitted on the project. If
+  it is refused, stop and keep `INVENTORY_LEDGER=0` — without the sweep,
+  abandoned online holds never free themselves.
 - Do **not** run `docs/rollback/*.down.sql` as part of the apply. They are for
   §7 only, and two of them refuse to run once real movements exist.
 
@@ -232,9 +245,20 @@ flag change is followed by a mandatory redeploy.
    did.
 4. Smoke test C — **abandoned online payment**: start a card checkout, do not
    pay. Expected `reserve` only, `reserved` +1, `products.stock` −1. Run
-   `select * from public.release_expired_reservations(50);` after 31 minutes
-   (service role / SQL Editor): one `release`, `reserved` back to 0, stock back.
-   COD orders are excluded on purpose and must still be untouched after the run.
+   wait for the pg_cron job from §4 step 5 — it runs every 5 minutes, so the
+   hold is gone 30–35 minutes after checkout **with no manual call**: one
+   `release`, `reserved` back to 0, stock back. Do not run the RPC by hand for
+   this test; that is the thing being tested. COD orders are excluded on purpose
+   and must still be untouched.
+   If nothing happened 10 minutes after the hold should have expired, run
+   `10-verify-cron.sql` (job active? failed runs? last run time?), fix the job,
+   and only then use `select * from public.release_expired_reservations(50);`
+   as a one-off fallback.
+   Staging evidence for the function itself is Scenario J of
+   `scripts/staging-e2e.mjs`: a card hold backdated to 31 minutes is released by
+   the sweep, the COD order created in the same run is not. That scenario still
+   **invokes the RPC by hand** — the unattended cron run is what the staging dry
+   run (§9) proves.
 5. After each smoke: run `20-reconcile-prod.sql` and `30-monitor-24h.sql`.
 
 ### 6.3 What "wrong" looks like
@@ -255,13 +279,16 @@ Fastest and always first: **flag off + redeploy**.
 1. Vercel → `INVENTORY_LEDGER=0` → **Redeploy**. The app is back on the legacy
    `commit_order_stock` path within one deployment. The migrations stay in place;
    they are additive and harmless. Verify with a test order: no new
-   `stock_movements` rows.
+   `stock_movements` rows. Optional and independent: unschedule the cron job
+   (row 0 below) if the sweep itself needs to stop; leaving it scheduled while
+   the flag is off only writes `release` movements the legacy code ignores.
 2. Only if the data/functions themselves must go, run the down files in this
    order (each is the reverse of its migration), all **WRITES** and all
    destructive to the audit trail:
 
    | Order | File | What it does | What is lost / when it refuses |
    | --- | --- | --- | --- |
+   | 0 | `docs/rollback/20261121000006_cron_release_expired.down.sql` | unschedules the `release-expired-reservations` cron job; nothing else | The automatic sweep. Expired online holds stay reserved until someone runs the RPC by hand. No data lost |
    | 1 | `docs/rollback/20261121000005_late_confirm.down.sql` | restores `confirm_order_stock` from migration 3 | Late-confirm behaviour. A payment arriving after its hold was released raises `insufficient_reserved` again instead of selling free stock. No data lost |
    | 2 | `docs/rollback/20261121000003_reserve_guard.down.sql` | restores the four wrappers from migration 1 | The released-reservation guard and per-product aggregation. The silent-`ok` bug and the "second line of the same product is not held" bug come back. No data lost, but new orders can be wrong |
    | 3 | `docs/rollback/20261120000002_inventory_opening_balance.down.sql` | deletes every `opening_balance` movement and zeroes `stock_levels` | The baseline of the ledger. **Refuses** if any non-opening movement exists. `products.stock` is untouched |
@@ -293,7 +320,7 @@ Fastest and always first: **flag off + redeploy**.
 | Reconcile | `20` `TOTAL … PASS` | stop; no deploy |
 | Paymob live test | one real payment + refund observed with the expected movements | keep the flag at 0 |
 | Shipping 4 | not applied; pricing decision recorded | do not sneak it in |
-| Sweep owner | someone/something runs `release_expired_reservations` | assign it before deploy 2 |
+| Cron sweep | `10-verify-cron.sql` returns PASS for existence, `active`, schedule and 0 failed runs | apply migration 6; keep the flag at 0 until the job exists |
 | Rollback | owner named, backup path known, §7 read | no-go |
 
 ### 8.2 Monitoring (all READ-ONLY)
@@ -304,8 +331,14 @@ Fastest and always first: **flag off + redeploy**.
   (0), paid-but-not-committed (0), `manual_review` orders (0), late confirmations
   (0), duplicate reserves per order/product (0), movements by type, oldest live
   hold age (< 30 min).
+- `docs/rollout/10-verify-cron.sql` — the sweep itself: job exists, is active,
+  schedule, command text, and failed runs in the last hour. Run it once right
+  after migration 6, again ten minutes later (to see runs accumulating), and
+  whenever `30` row 11 looks wrong.
 - `docs/rollout/31-monitor-orders.sql` — the order-level detail for anything the
   metrics flag, with `reserve`/`release`/`sale`/`sale_return` counts per order.
+  `30` row 11 (added with migration 6) is the 24h cron summary: active job and
+  failed-run count, so the two files agree.
 - `docs/rollout/20-reconcile-prod.sql` — the cache-vs-ledger reconcile, at the
   start and end of the window.
 
@@ -317,12 +350,46 @@ source the units, refund, or add a `purchase_receipt`/`adjustment`. Any drift in
 
 ---
 
-## 9. Assumptions I could not verify from the repository
+## 9. Staging dry run — rehearse the scripts before production
 
-1. **Merge / PR state.** No GitHub access from here: `feat/inventory-ledger` is
-   21 commits ahead of `origin/master` (`f6a2f76`) and neither it nor
+None of the SQL in `docs/rollout/` has been executed against a real database by
+the author of this package; the files are structurally checked only (balanced
+quotes/parentheses, one statement per verification file). Run every script on
+the **staging** project first, one SQL Editor run each, in this order. Staging
+already has migrations 1–3 applied, which is exactly why `00` and `04` must fail
+there — those two files describe a database *before* the ledger exists.
+
+| # | Script | Expected on staging |
+| --- | --- | --- |
+| 1 | `01-backup.sql` | **WRITES** — creates the `backup.bak_<date>_*` copies, then prints per-table `MATCH` counts and the cache-vs-ledger drift counts. Staging is small, so it is fast; if the `backup` schema already has tables from an earlier run, `create table … as select` fails — drop or re-date them intentionally |
+| 2 | `02-verify-backup.sql` | every count `MATCH`, every comparison `PASS` |
+| 3 | `00-verify-before-any.sql` | **EXPECTED TO FAIL** — `warehouses`, `stock_levels`, `stock_movements` and the ledger functions already exist on staging, so the "object absent" rows fail. Only the grant rows and the shipping-rate `INFO` rows mean anything here |
+| 4 | `04-verify-before-opening-balance.sql` | **EXPECTED TO FAIL** — the opening balance was already applied, so the "no ledger movements yet" precondition is false. Read it once to see the shape of the output; do not act on it |
+| 5 | `supabase/migrations/20261121000006_cron_release_expired.sql` | **WRITES** — the one migration staging has *not* had. This is the only place the pg_cron/plan question gets answered before production |
+| 6 | `05`, `06`, `07`, `08` | all PASS — they check the installed state, not a transition. `06` passes because staging's cache already equals its ledger |
+| 7 | `10-verify-cron.sql` | PASS on rows 1–4 and 7, `INFO` on the rest; re-run after 10 minutes to see run counts accumulate |
+| 8 | `09-grants-matrix.sql` | same rows as the snapshot you saved before step 1, except the ledger objects |
+| 9 | `20-reconcile-prod.sql` | `TOTAL … PASS`, no `DRIFT` rows (staging last read 38 / 38) |
+| 10 | `30-monitor-24h.sql` | every threshold row within range; row 11 shows the cron job active with 0 failed runs |
+| 11 | `03-drop-backups.sql` | **WRITES** — last, and only if the staging backup is not worth keeping |
+
+Then prove the sweep on staging without touching the SQL Editor: place one
+`paymob_card` order and one COD order, set the card order's `created_at` back 31
+minutes, and **wait** — do not call the RPC. Within 5 minutes the card hold must
+be released (one `release` row, `reserved` back to 0) and the COD order must be
+untouched. `scripts/staging-e2e.mjs j-setup` / `j-verify` does the same check but
+calls the RPC itself, so it does not prove the schedule.
+
+---
+
+## 10. Assumptions I could not verify from the repository
+
+1. **Merge / PR state.** No GitHub write access from here: `feat/inventory-ledger`
+   is ahead of `origin/master` (`f6a2f76`), and neither it nor
    `fix/category-icon-fallback` (`328016a`) is pushed or merged. §1.6 and §1.8
-   are therefore blockers, not confirmations.
+   are therefore blockers, not confirmations. Note also that the repository's
+   default branch is `main`, which shares no history with `master` — see the
+   branch/CI note in the package's handover report before opening a PR.
 2. **Production data.** No access to the production database: every expected
    value above is either an invariant (`0`, `1`, `false`) or an `INFO` baseline
    to record from `00`/`09`. Real product counts, stock totals and grant rows are
@@ -334,12 +401,16 @@ source the units, refund, or add a `purchase_receipt`/`adjustment`. Any drift in
    writes `sale_return` only through `return_order_stock` (admin refund with a
    reason). Whether the owner's live account refunds via dashboard or API was not
    verified.
-5. **Scheduler.** `vercel.json` has no `crons` and no other scheduler exists in
-   the repo, so `release_expired_reservations` has no automatic runner today.
-6. **`INVENTORY_LEDGER` documentation.** The variable is read by code but absent
-   from `.env.example` and from the `docs/DEPLOYMENT.md` table. Not fixed here
-   because this package is documentation-only; it must be added to Vercel by
-   hand (§6.2).
+5. **Scheduler.** Migration 6 replaces the old "no scheduler" blocker, but three
+   things about it are unverified from here: whether pg_cron is available on the
+   project's Supabase plan; whether the scheduled connection is allowed on that
+   project (Supabase runs pg_cron in the `postgres` database, which is the one
+   these tables live in); and whether the *unattended* run works — that is only
+   proven by waiting on staging (§9), never by calling the RPC by hand. The job
+   is database state, so it does not travel with a restore or a new environment.
+6. **`INVENTORY_LEDGER` documentation.** Added to `.env.example` and to the
+   `docs/DEPLOYMENT.md` table by this package. The value itself is still set in
+   Vercel by hand (§6.2) — no environment has been changed from here.
 7. **Shipping pricing.** The 85 EGP fallback is what
    `src/lib/commerce/actions.ts` `getShippingQuote` does when no
    `city is null` row matches; the intended governorate prices were not verified
