@@ -11,11 +11,25 @@ import { planProductImport, type CsvImportIssue } from './csv'
 import { MESSAGE_STATUSES, ORDER_STATUSES, PRODUCT_STATUSES } from './queries'
 import { collectFieldErrors, resolveStatus } from './product-form'
 import { escapeLike, nextCopySlug, toSlugBase } from './slug'
+import { inventoryLedgerEnabled } from '@/lib/inventory/flag'
+import { adjustStock, releaseOrderStock, returnOrderStock } from '@/lib/inventory/server'
+import {
+  cancelStockMessage,
+  cancelStockWarning,
+  isBenignStockError,
+  planCancelStock,
+  type CancelStockOutcome,
+} from './order-stock'
 
 export type ActionResult = {
   ok: boolean
   error?: string
   message?: string
+  /**
+   * A success the operator still has to act on (translated from
+   * `admin.form.warnings`), e.g. a cancel that could not return stock.
+   */
+  warning?: string
   /** Per-field message codes, keyed by form input name (`nameEn`, `price`, …). */
   fields?: Record<string, string>
 }
@@ -63,6 +77,25 @@ const orderStatusSchema = z.object({
  * Updates the fulfilment status only. Totals, payment status/state and stock
  * commitment are never accepted from this form; the database trigger
  * `guard_order_financial_fields` rejects them for non-admins as well.
+ *
+ * Stock and status are written in this order, and only in this order:
+ *
+ *   1. read the order and decide what the change means for stock
+ *      (`planCancelStock`) — a cancel that must return units without a reason
+ *      stops here, before anything is written;
+ *   2. move the stock (release / `sale_return`) for a cancel;
+ *   3. write the new status;
+ *   4. write history + audit, then report which of the two happened.
+ *
+ * It is ledger-first on purpose. The RPCs are idempotent (`release` answers
+ * `already_released`/`already_committed`, `sale_return` is absorbed by the
+ * `(type, ref_id, product_id)` unique index), so a retry after a failed status
+ * write repeats a no-op instead of moving stock twice. It also means a refused
+ * movement (a real ledger failure) leaves the order exactly as it was, and the
+ * error reaches the form instead of being swallowed.
+ *
+ * The refund path is deliberately unchanged: it still writes the status first
+ * and then returns the units with the note as the reason.
  */
 export async function updateOrderStatusAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const auth = await authorize(['admin', 'editor', 'support'])
@@ -85,6 +118,57 @@ export async function updateOrderStatusAction(_prev: ActionResult | null, formDa
     if (before.status === status) return ok('unchanged')
     if (before.status === 'refunded') return fail('terminal')
 
+    const ledger = inventoryLedgerEnabled()
+    const reason = (note || '').trim()
+    // Putting units back after a refund is a manual decision that follows an
+    // inspection, so the admin has to say why.
+    if (ledger && status === 'refunded' && !reason) return fail('reasonRequired')
+
+    // Step 1: what does a cancel mean for stock? Decided before any write, so
+    // an order that must return units without a reason is refused untouched.
+    const cancelPlan =
+      ledger && status === 'cancelled'
+        ? planCancelStock({
+            ledger,
+            stockCommitted: Boolean(before.stock_committed),
+            currentStatus: before.status,
+            reason,
+          })
+        : null
+    if (cancelPlan?.action === 'reason_required') return fail('reasonRequired')
+
+    // Step 2: stock first — see the note above the function for why.
+    let stockEffect: string | undefined
+    let message: string | undefined
+    let warning: string | undefined
+
+    if (cancelPlan && cancelPlan.action !== 'none') {
+      if (cancelPlan.action === 'return') {
+        const returned = await returnOrderStock(orderId, reason)
+        // `not_committed` means the units were never sold: benign, and the
+        // cancel still has to go through.
+        if (!returned.ok && !isBenignStockError(returned.error)) return fail(returned.error)
+        const outcome: CancelStockOutcome = returned.ok ? 'returned' : 'nothing_to_do'
+        stockEffect = returned.ok ? 'sale_return' : returned.error
+        message = cancelStockMessage(outcome)
+      } else if (cancelPlan.action === 'release') {
+        const released = await releaseOrderStock(orderId, reason || 'Order cancelled by admin')
+        if (!released.ok && !isBenignStockError(released.error)) return fail(released.error)
+        const outcome: CancelStockOutcome = released.ok ? 'released' : 'nothing_to_do'
+        stockEffect = released.ok ? 'released' : released.error
+        message = cancelStockMessage(outcome)
+      } else {
+        // Committed and already shipped/delivered: the units are sold. Calling
+        // release here would only echo `already_committed`, so it is skipped;
+        // the operator gets an explicit warning instead of a silent success.
+        const outcome: CancelStockOutcome = 'kept_shipped'
+        stockEffect = outcome
+        message = cancelStockMessage(outcome)
+        warning = cancelStockWarning(outcome) ?? undefined
+      }
+    }
+
+    // Step 3: the status itself.
     const { data: updated, error } = await supabase
       .from('orders')
       .update({ status })
@@ -93,6 +177,22 @@ export async function updateOrderStatusAction(_prev: ActionResult | null, formDa
       .maybeSingle()
     if (error) return fail(errorCode(error))
     if (!updated) return fail('forbidden')
+
+    // Refunds keep the behaviour they always had: the status is already saved,
+    // then the units come back with the note as the reason (a release is the
+    // fallback for an order that was never committed).
+    if (ledger && status === 'refunded') {
+      const returned = await returnOrderStock(orderId, reason)
+      if (returned.ok) {
+        stockEffect = 'sale_return'
+      } else {
+        const released = await releaseOrderStock(orderId, reason)
+        stockEffect = released.ok ? 'released' : returned.error
+      }
+      if (stockEffect && /insufficient|not_committed|already_committed/.test(stockEffect)) {
+        console.warn('[admin] stock follow-up for', orderId, 'returned', stockEffect)
+      }
+    }
 
     // History is append-only and the anon/user client has no insert policy for
     // it, so this write uses the server-side service client after the checks
@@ -116,10 +216,11 @@ export async function updateOrderStatusAction(_prev: ActionResult | null, formDa
       targetId: orderId,
       summary: `${before.order_number}: ${before.status} -> ${status}`,
       before: { status: before.status },
-      after: { status },
+      after: { status, stock: stockEffect },
     })
 
     refresh(locale, '/admin', '/admin/orders', `/admin/orders/${orderId}`)
+    if (message) return warning ? { ok: true, message, warning } : { ok: true, message }
     return ok('statusSaved')
   } catch (error) {
     return fail((error as Error).message || 'failed')
@@ -147,7 +248,8 @@ const productSchema = z.object({
   descriptionAr: z.string().trim().max(4000).optional().or(z.literal('')),
   price: money,
   discount: z.coerce.number().min(0).max(100).default(0),
-  stock: int(0, 1_000_000),
+  // `stock` is deliberately absent: the form shows it read-only and only the
+  // inventory adjustments (a ledger movement with a reason) may change it.
   status: z.enum(PRODUCT_STATUSES),
   categoryId: z.string().uuid(),
   subcategoryId: z.string().uuid().optional().or(z.literal('')),
@@ -190,7 +292,6 @@ export async function saveProductAction(_prev: ActionResult | null, formData: Fo
     description: toLocalized(v.descriptionEn || v.summaryEn || v.nameEn, v.descriptionAr || v.summaryAr || v.nameAr),
     price: v.price,
     discount_percent: v.discount,
-    stock: v.stock,
     status,
     category_id: v.categoryId,
     subcategory_id: v.subcategoryId || null,
@@ -210,20 +311,23 @@ export async function saveProductAction(_prev: ActionResult | null, formData: Fo
         targetTable: 'products',
         targetId: v.id,
         summary: row.slug,
-        after: { price: row.price, stock: row.stock, status: row.status },
+        after: { price: row.price, status: row.status },
       })
       refresh(v.locale, '/admin/products', `/admin/products/${v.id}`, '/admin/inventory', '/products', `/products/${row.slug}`)
       return ok('productSaved')
     }
 
-    const { data, error } = await supabase.from('products').insert(row).select('id').maybeSingle()
+    // A new product starts at zero and gets its first units as an opening
+    // adjustment, so every unit on the shelf has a ledger row.
+    // stock-guard-allow: a brand-new product has no units to move yet.
+    const { data, error } = await supabase.from('products').insert({ ...row, stock: 0 }).select('id').maybeSingle()
     if (error) return fail(errorCode(error))
     await logAdminAction(auth.session, {
       action: 'product.create',
       targetTable: 'products',
       targetId: data?.id ?? null,
       summary: row.slug,
-      after: { price: row.price, stock: row.stock, status: row.status },
+      after: { price: row.price, stock: 0, status: row.status },
     })
     refresh(v.locale, '/admin/products', '/admin/inventory', '/products', `/products/${row.slug}`)
     return ok('productCreated')
@@ -273,6 +377,7 @@ export async function duplicateProductAction(id: string, locale: string): Promis
   const slug = nextCopySlug(base, taken)
   if (!slug) return fail('duplicate')
 
+  // stock-guard-allow: a copy starts empty; cloning units would invent stock.
   const { data: created, error: insertError } = await supabase
     .from('products')
     .insert({
@@ -285,7 +390,8 @@ export async function duplicateProductAction(id: string, locale: string): Promis
       images: source.images,
       price: source.price,
       discount_percent: source.discount_percent,
-      stock: source.stock,
+      // The copy carries the catalogue data but no units: stock is not cloned.
+      stock: 0,
       status: 'draft',
       category_id: source.category_id,
       subcategory_id: source.subcategory_id,
@@ -313,34 +419,68 @@ export async function duplicateProductAction(id: string, locale: string): Promis
 
 const stockSchema = z.object({
   productId: z.string().uuid(),
-  stock: int(0, 1_000_000),
+  /** Ledger mode: signed correction, applied as one `adjustment` movement. */
+  delta: z.coerce.number().min(-1_000_000).max(1_000_000).optional(),
+  reason: z.string().trim().max(280).optional().or(z.literal('')),
+  /** Legacy mode (flag off): the absolute count the previous form submitted. */
+  stock: int(0, 1_000_000).optional(),
   locale: z.enum(['en', 'ar']).default('en'),
 })
 
+/**
+ * Stock correction from the dashboard.
+ *
+ * With the ledger on this is an `adjustment` movement with a mandatory reason and
+ * a signed delta — never an absolute overwrite, because two admins editing at
+ * once would silently lose the other's count. With the flag off the previous
+ * absolute write is kept so the old form keeps working.
+ */
 export async function updateStockAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const auth = await authorize(['admin', 'editor'])
   if (!auth.ok) return fail(auth.error)
   const parsed = stockSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return fail('invalid')
+  const { productId, locale } = parsed.data
 
   try {
     const supabase = await createClient()
-    const { data: before } = await supabase.from('products').select('stock,slug').eq('id', parsed.data.productId).maybeSingle()
+    const { data: before } = await supabase.from('products').select('stock,slug').eq('id', productId).maybeSingle()
     if (!before) return fail('notFound')
-    const { error } = await supabase
-      .from('products')
-      .update({ stock: parsed.data.stock })
-      .eq('id', parsed.data.productId)
+
+    if (inventoryLedgerEnabled()) {
+      const delta = parsed.data.delta
+      const reason = (parsed.data.reason ?? '').trim()
+      if (delta === undefined || delta === 0) return fail('invalid')
+      if (!reason) return fail('reasonRequired')
+
+      const result = await adjustStock({ productId, delta, reason, createdBy: auth.session.userId })
+      if (!result.ok) return fail(result.error)
+
+      await logAdminAction(auth.session, {
+        action: 'product.adjustment',
+        targetTable: 'stock_movements',
+        targetId: result.movementId,
+        summary: `${before.slug}: ${delta > 0 ? '+' : ''}${delta} (${reason})`,
+        before: { stock: before.stock },
+        after: { delta, reason },
+      })
+      refresh(locale, '/admin/inventory', '/admin/products', `/products/${before.slug}`)
+      return ok('stockSaved')
+    }
+
+    if (parsed.data.stock === undefined) return fail('invalid')
+    // stock-guard-allow: legacy absolute write for deployments where the flag is off.
+    const { error } = await supabase.from('products').update({ stock: parsed.data.stock }).eq('id', productId)
     if (error) return fail(errorCode(error))
     await logAdminAction(auth.session, {
       action: 'product.stock',
       targetTable: 'products',
-      targetId: parsed.data.productId,
+      targetId: productId,
       summary: String(before.slug),
       before: { stock: before.stock },
       after: { stock: parsed.data.stock },
     })
-    refresh(parsed.data.locale, '/admin/inventory', '/admin/products', `/products/${before.slug}`)
+    refresh(locale, '/admin/inventory', '/admin/products', `/products/${before.slug}`)
     return ok('stockSaved')
   } catch (error) {
     return fail((error as Error).message || 'failed')
@@ -740,15 +880,49 @@ export async function importProductCsvAction(
 
     let appliedCount = 0
     const issues = [...plan.issues]
+    const ledger = inventoryLedgerEnabled()
+
+    // Ledger mode turns every stock cell into one adjustment movement, so the
+    // import needs the current count to compute the delta.
+    const currentStock = new Map<string, number>()
+    if (ledger) {
+      const ids = targets.map((target) => target.id)
+      for (let index = 0; index < ids.length; index += 100) {
+        const { data: rows } = await supabase
+          .from('products')
+          .select('id,stock')
+          .in('id', ids.slice(index, index + 100))
+        for (const row of rows ?? []) currentStock.set(String(row.id), Number(row.stock))
+      }
+    }
+
     for (let index = 0; index < targets.length; index += 25) {
       const chunk = targets.slice(index, index + 25)
       const results = await Promise.all(
         chunk.map(async (target) => {
           const patch: Record<string, number> = {}
           if (target.price !== undefined) patch.price = target.price
-          if (target.stock !== undefined) patch.stock = target.stock
-          const { error } = await supabase.from('products').update(patch).eq('id', target.id)
-          return error ? error.code ?? 'failed' : null
+          if (target.stock !== undefined && !ledger) patch.stock = target.stock
+
+          if (Object.keys(patch).length > 0) {
+            const { error } = await supabase.from('products').update(patch).eq('id', target.id)
+            if (error) return error.code ?? 'failed'
+          }
+
+          if (ledger && target.stock !== undefined) {
+            const delta = target.stock - (currentStock.get(target.id) ?? 0)
+            if (delta !== 0) {
+              const moved = await adjustStock({
+                productId: target.id,
+                delta,
+                reason: `CSV import (counted ${target.stock})`,
+                createdBy: auth.session.userId,
+              })
+              if (!moved.ok) return moved.error
+            }
+          }
+
+          return null
         }),
       )
       for (const failure of results) {

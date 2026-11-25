@@ -48,6 +48,10 @@ jobs:
       - name: Unit tests
         run: npm run test
 
+      # products.stock is a cache of the ledger; a direct write would desync it.
+      - name: Inventory guard
+        run: node scripts/check-no-direct-stock-writes.mjs
+
       - name: Build
         run: npm run build
 

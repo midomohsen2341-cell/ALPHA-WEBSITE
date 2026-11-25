@@ -3,6 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { verifyPaymobHmac } from '@/lib/payments/paymob'
 import { sendOrderStatusEmail } from '@/lib/commerce/email'
+import { inventoryLedgerEnabled } from '@/lib/inventory/flag'
+import { confirmOrderStock, releaseOrderStock } from '@/lib/inventory/server'
 
 export async function POST(req: Request) {
   if (!isSupabaseConfigured()) return NextResponse.json({ ok: false }, { status: 503 })
@@ -58,27 +60,64 @@ export async function POST(req: Request) {
     await admin.from('payment_events').update({ order_id: order.id }).eq('provider', 'paymob').eq('event_key', eventKey)
 
     if (success) {
-      // Idempotent stock commit (no double deduction)
-      const { data: commit } = await admin.rpc('commit_order_stock', { p_order_id: order.id })
+      // Idempotent stock commit (no double deduction). With the ledger on, the
+      // confirmation turns the 30-minute hold into a sale in one transaction.
+      // A payment that arrives after that hold was released is still honoured:
+      // the RPC sells free stock and reports `late_confirm`.
+      const ledger = inventoryLedgerEnabled()
+      const commitResult = ledger
+        ? await confirmOrderStock(order.id)
+        : ((await admin.rpc('commit_order_stock', { p_order_id: order.id })).data as any)
+      const commit = ledger ? { ok: commitResult.ok, error: commitResult.ok ? undefined : commitResult.error } : commitResult
       if ((commit as any)?.ok === false && !String((commit as any)?.error || '').includes('idempotent')) {
-        // If stock can't commit, keep order in pending/failed-payment review state
-        await admin.from('orders').update({ payment_status: 'paid', paymob_transaction_id: txId, notes: 'stock_commit_failed' }).eq('id', order.id)
+        // Stock cannot cover a payment that already succeeded: keep the order
+        // visible for a human instead of dropping it silently.
+        const reason = String((commit as any)?.error || 'unknown')
+        console.error(`[paymob] stock commit failed order=${order.id} tx=${txId} error=${reason}`)
+        await admin
+          .from('orders')
+          .update({
+            payment_status: 'paid',
+            paymob_transaction_id: txId,
+            notes: `stock_commit_failed:${reason}:manual_review`,
+          })
+          .eq('id', order.id)
+        await admin.from('order_status_history').insert({
+          order_id: order.id,
+          from_status: order.status,
+          to_status: order.status,
+          note: `Paid but stock could not be committed (${reason}) — manual review required (tx ${txId})`,
+          actor: 'webhook',
+        })
       } else {
+        const late = ledger && commitResult.ok === true && commitResult.late_confirm === true
+        if (late) {
+          // The hold had expired or been released before the money arrived.
+          // The sale is real; record that it was made without a reservation.
+          console.warn(`[paymob] late stock confirmation order=${order.id} tx=${txId}`)
+        }
         await admin.from('orders').update({
           status: order.status === 'pending' ? 'confirmed' : order.status,
           payment_status: 'paid',
           paymob_transaction_id: txId,
+          ...(late ? { notes: 'stock_confirmed_late:reservation_already_released' } : {}),
         }).eq('id', order.id)
         await admin.from('order_status_history').insert({
           order_id: order.id,
           from_status: order.status,
           to_status: order.status === 'pending' ? 'confirmed' : order.status,
-          note: `Paymob payment confirmed (tx ${txId})`,
+          note: late
+            ? `Paymob payment confirmed after the reservation was released; stock sold as a late confirmation (tx ${txId})`
+            : `Paymob payment confirmed (tx ${txId})`,
           actor: 'webhook',
         })
       }
       sendOrderStatusEmail({ to: order.customer_email, orderNumber: order.order_number, status: 'confirmed/paid', locale: order.locale === 'ar' ? 'ar' : 'en' }).catch(() => {})
     } else {
+      if (inventoryLedgerEnabled()) {
+        // A failed payment must not keep the units on hold.
+        await releaseOrderStock(order.id, 'Paymob payment failed')
+      }
       await admin.from('orders').update({ payment_status: 'failed', paymob_transaction_id: txId }).eq('id', order.id).eq('payment_status', 'pending')
     }
 

@@ -177,17 +177,16 @@ export function ProductForm({
             dir="ltr"
           />
         </Field>
-        <Field label={t('products.stock')} field="stock" errors={errors} required>
-          <input
-            name="stock"
-            type="number"
-            min={0}
-            step="1"
-            required
-            defaultValue={values?.stock ?? 0}
-            className={inputClass}
+        {/* Stock is read-only on purpose: it moves only through an inventory
+            adjustment, which writes a ledger row with a reason. */}
+        <Field label={t('products.stock')} field="stock" hint={t('products.stockReadOnly')}>
+          <div
+            className="flex items-center justify-between rounded-xl border border-line bg-muted/40 px-3 py-2 text-sm"
             dir="ltr"
-          />
+          >
+            <span className="font-semibold text-ink">{values?.stock ?? 0}</span>
+            <span className="text-[10px] uppercase tracking-wide text-ink-soft">{t('inventory.title')}</span>
+          </div>
         </Field>
         <Field label={t('products.discount')} field="discount" errors={errors}>
           <input
