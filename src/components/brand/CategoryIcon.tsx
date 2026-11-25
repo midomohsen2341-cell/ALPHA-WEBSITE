@@ -7,6 +7,7 @@ import {
   Network,
   Radio,
   ScanBarcode,
+  Shapes,
   Speaker,
   Video,
   type LucideIcon,
@@ -26,7 +27,12 @@ const icons: Record<CategorySlug, LucideIcon> = {
   accessories: Cable,
 }
 
-export function CategoryIcon({ slug, className }: { slug: CategorySlug; className?: string }) {
-  const Icon = icons[slug]
+/** Shown for a category slug this map does not know (a new database row). */
+export const FALLBACK_CATEGORY_ICON: LucideIcon = Shapes
+
+export function CategoryIcon({ slug, className }: { slug: string; className?: string }) {
+  // The slug can come straight from the database, so it is a plain string here:
+  // a row with a slug this map has never seen must still draw something.
+  const Icon = icons[slug as CategorySlug] ?? FALLBACK_CATEGORY_ICON
   return <Icon className={className} strokeWidth={1.5} aria-hidden="true" />
 }
