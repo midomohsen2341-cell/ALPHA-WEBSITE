@@ -12,6 +12,7 @@ The pieces involved, so the steps are checkable:
 | Role | `public.profiles.role` (`user_role` enum: `admin`, `editor`, `support`, `customer`) | staff or customer |
 | MFA | `auth.mfa_factors` + the session's assurance level | `aal2` or refuse |
 | The gate | `src/lib/auth/staff-check.ts` → `getStaffAccess()` | both of the above, in that order |
+| The screens | `/[locale]/admin/mfa/enroll`, `/[locale]/admin/mfa/verify` | enrollment and challenge for staff at `aal1` |
 | Surface | `src/lib/admin/surface.ts` + `src/proxy.ts` | whether `/admin` exists on this origin |
 
 `profiles.role` is what the app reads, but the database enforces the same split
@@ -38,6 +39,8 @@ key off it.
 - You need the anon key and the service-role key **of staging** later, for the
   app. Keys are read from `.env.staging.local` / `.env.development.local`; they
   are never pasted into the SQL editor, this file, a commit, or a chat.
+- An authenticator app on your phone (Google Authenticator, Microsoft
+  Authenticator, 1Password, Authy…). Enrollment needs it once.
 
 ---
 
@@ -107,70 +110,82 @@ email you type and runs wherever you paste it, so paste it carefully.
 
 ---
 
-## 3. MFA (aal2) — the part that has no UI yet
+## 3. MFA (aal2) — what the app requires and how you get there
 
 ### What the app requires
 
-`src/lib/auth/staff-check.ts:47-55` asks Supabase for the **session's**
-assurance level and returns `false` for anything other than `aal2`:
+`src/lib/auth/staff-check.ts` asks Supabase for the **session's** assurance
+level and decides on that:
 
-```ts
-const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-if (error) return false
-return data?.currentLevel === 'aal2'
-```
+| profile role | assurance read | current | next | result |
+| --- | --- | --- | --- | --- |
+| customer / no row | not asked | — | — | access denied (`role`) |
+| staff | error / unknown | — | — | access denied (`mfa`) |
+| staff | ok | `aal2` | any | dashboard |
+| staff | ok | `aal1` | `aal2` | redirect → `/admin/mfa/verify` |
+| staff | ok | `aal1` | `aal1` | redirect → `/admin/mfa/enroll` |
 
-`getStaffAccess()` refuses before returning a session (`:81-86`), so a staff
-account on an `aal1` session is treated exactly like a customer: `/admin` shows
-the access-denied screen, `/api/admin/*` and every server action refuse, and the
-staff invoice view refuses too. It fails closed: an error reading the level is
-also a refusal.
+`currentLevel` is what this session proved; `nextLevel` is the highest level the
+account is *eligible* for, which is how the gate knows whether a verified factor
+exists at all. Staff on `aal1` never receive a session object — no dashboard, no
+`/api/admin/*`, no server action, no staff invoice — they only receive the name
+of the screen that finishes the sign-in. A customer is refused before MFA is
+even read, so no non-staff account can reach the two screens.
 
-Two consequences worth stating plainly:
+Enrolling a factor is **not** enough on its own: every password sign-in creates
+a new `aal1` session, and that session must be stepped up with a code.
 
-- Enrolling a TOTP factor is **not** enough on its own. A password sign-in
-  produces an `aal1` session; it has to be stepped up with a TOTP challenge in
-  that same session.
-- **This repository contains no enrollment screen and no challenge screen.**
-  `grep -rn "mfa" src` finds only `staff-check.ts` and its tests; the login
-  action (`src/lib/auth/actions.ts:56`) calls `signInWithPassword` and
-  redirects. So today a freshly promoted staging admin can sign in and will
-  then be refused by `/admin`, with copy that says the account "is signed in as
-  a customer" (`messages/en.json` → `admin.accessDenied`) — which is
-  misleading for the `mfa` case specifically.
+### The two screens
 
-That is a code gap, not a staging setup step, and it is the blocker for the
-"two accounts, one with `aal1`, one with `aal2`" test in
-`docs/INVENTORY_PHASE1.md` §0.6. Fixing it means adding a small screen; this
-document only records what that screen has to do.
+| Route | Who is admitted | What it does |
+| --- | --- | --- |
+| `/[locale]/admin/mfa/enroll` | staff, `aal1`, **no** verified TOTP factor | calls `mfa.enroll({ factorType: 'totp' })`, shows the QR (data-URI SVG from Supabase) and the setup key as fallback, then `mfa.challenge` + `mfa.verify` with the 6-digit code |
+| `/[locale]/admin/mfa/verify` | staff, `aal1`, **a** verified factor | `mfa.challenge` + `mfa.verify` with the code, then redirects into the dashboard |
 
-### What that screen must do (Supabase GoTrue endpoints)
+Both live under the same surface guard as `/admin`: on the storefront origin
+(`APP_SURFACE` unset) they answer a plain **404**, exactly like the dashboard
+itself. They are plain forms driven by Next server actions, so they are
+POST-only, carry the encrypted action id and are refused by Next when the
+`Origin` header does not match the host.
 
-Enrollment, once, with the account's own `aal1` access token:
+Details worth knowing while testing:
 
-| Step | Call |
-| --- | --- |
-| 1. sign in | `POST {STAGING_URL}/auth/v1/token?grant_type=password` — `{ "email": …, "password": … }` → `access_token`, `refresh_token` (`aal1`) |
-| 2. enroll | `POST {STAGING_URL}/auth/v1/factors` — `{ "factor_type": "totp", "friendly_name": "staging admin" }`, `Authorization: Bearer <access_token>` → `id`, `totp.secret`, `totp.uri`, `totp.qr_code` |
-| 3. challenge | `POST {STAGING_URL}/auth/v1/factors/{id}/challenge` → `{ "id": <challenge_id> }` |
-| 4. verify | `POST {STAGING_URL}/auth/v1/factors/{id}/verify` — `{ "challenge_id": …, "code": "123456" }` → a **new** session whose `access_token` is `aal2` |
+- **Retry is built in.** Starting enrollment removes every unverified factor
+  first, so reloading the page after an abandoned setup, or switching phones
+  before the first code was accepted, leaves exactly one usable factor.
+- **Rate limits.** A code attempt counts against `5 per 10 minutes per user`
+  and `10 per 10 minutes per IP`, using the same `check_rate_limit` RPC as the
+  order and login limits. Enrollment itself is capped at `5 per 15 minutes`.
+- **One generic message.** A wrong code, a factor that disappeared and a broken
+  session all render the same "that code was not accepted" text; nothing on the
+  screen reveals whether a user, a factor or a secret exists.
+- **Several devices work.** Every factor has its own secret, so the action
+  challenges each enrolled factor in turn: a code from the phone, the backup
+  device or the password manager's TOTP entry is accepted, and a wrong code is
+  still reported as one generic failure.
+- **No recovery codes, no SMS, no "remember this device".** Only TOTP, and a new
+  code for every new session.
+- **Nothing is stored by the app.** The secret and the QR are rendered from the
+  enroll response and never written to a cookie, a file or a log line.
 
-The `totp.secret` in step 2 goes into an authenticator app (or scan the `uri`);
-from then on, every password sign-in needs steps 3–4 again, because each new
-session starts at `aal1`.
+### The flow, end to end
 
-In the app, those four calls are `supabase.auth.signInWithPassword`,
-`supabase.auth.mfa.enroll({ factorType: 'totp' })`,
-`supabase.auth.mfa.challenge({ factorId })` and
-`supabase.auth.mfa.verify({ factorId, challengeId, code })` on the browser
-client (`src/lib/supabase/client.ts`, `createBrowserClient`) — the same client
-that writes the `sb-<project-ref>-auth-token` cookie the server reads, which is
-why the challenge must run **in the browser session the app uses**: a `curl`
-round-trip returns tokens to your terminal, not to the browser's cookie jar.
+1. Open `http://localhost:4890/en/admin` (see §4).
+2. You are redirected to `/en/login?next=%2Fen%2Fadmin`. Sign in with the
+   promoted account.
+3. You land on `/en/admin/mfa/enroll`. Press **Start setup**.
+4. Scan the QR with the authenticator app — or type the setup key it shows.
+5. Enter the 6-digit code and submit. The action verifies it, the session
+   becomes `aal2`, and you are redirected to the dashboard.
+6. Sign out and back in: the same account now lands on
+   `/en/admin/mfa/verify`. Enter a fresh code, and the dashboard opens.
+7. Open `/api/admin/export/orders` (or any dashboard section) to confirm the
+   upgraded session works beyond the page you landed on.
 
-Endpoints above are placeholders for `{STAGING_URL}` and `{id}`;
-`apikey: <staging anon key>` accompanies every call. Neither the URL nor the
-key is written in this file.
+If you see the access-denied screen instead of a code form, read the reason:
+"customer" copy means §2 did not take effect; the "could not confirm the second
+factor" copy means Supabase could not report the assurance level at all (check
+the project URL/keys in `.env.development.local` and the staging project status).
 
 Factor state — **READ-ONLY**:
 
@@ -183,19 +198,15 @@ select u.email, f.factor_type, f.status, f.friendly_name, f.created_at
 ```
 
 Expected after enrollment: one row, `factor_type = totp`, `status = verified`.
+More than one `unverified` row means a setup was abandoned while a request was
+in flight; the next **Start setup** clears it.
 
-Until a challenge screen exists, the only honest ways to exercise `/admin` on
-staging are: (a) add that screen (small, one form: code → `mfa.verify`), or
-(b) test the gate itself — sign in with the promoted account and confirm the
-access-denied screen appears, which is the `aal1` half of the test and is worth
-recording.
+### Losing the phone (staging)
 
-### Without MFA, nothing opens
-
-An account with **no** verified factor reports `currentLevel = 'aal1'` and
-`nextLevel = 'aal1'`. It cannot be stepped up and cannot reach `/admin`. If you
-see "No dashboard access" for an account you just promoted, check the factor
-list above before re-checking the role — both failures render the same screen.
+The break-glass procedure — dashboard removal of the factor, re-enrollment, and
+the "never add a code path that skips MFA" rule — is in
+`docs/ADMIN_SURFACE.md` §8. For staging, deleting the account (§6) and creating
+it again is equally fine.
 
 ---
 
@@ -245,10 +256,14 @@ npm run dev:admin -- 4890
   (default `http://localhost:4890`), so scenario `l` can use the same process.
 - Sign in at **`http://localhost:4890/en/admin`** — anonymous visitors are
   redirected to `/en/login?next=…`; sign in there and you land back on the
-  dashboard (or on the access-denied screen, see §3).
+  dashboard, or on the MFA screen that account still needs (§3).
 - If you edit `APP_SURFACE`, `ADMIN_HOST` or `NEXT_PUBLIC_SITE_URL`, restart the
   dev server: the first two are read per request, but the third is inlined at
   build time, and a running `next dev` may keep the old value.
+- After moving route folders (the dashboard lives in `admin/(dashboard)/`), the
+  generated types under `.next/` can still point at the old paths. If
+  `npm run typecheck` reports missing `src/app/[locale]/admin/.../page.js`
+  modules, run `npx next typegen` (or restart `next dev`) and check again.
 
 Sanity checks:
 
@@ -257,8 +272,10 @@ Sanity checks:
 | `http://localhost:4890/en` | storefront renders (staging catalogue) |
 | `http://localhost:4890/en/admin` while signed out | redirect to `/en/login?next=%2Fen%2Fadmin` |
 | `http://localhost:4890/en/admin` with `APP_SURFACE` unset | plain `404 Not Found`, no login prompt |
-| the same URL with a non-staff account | "No dashboard access" |
-| Signed in as admin **and** `aal2` | dashboard renders, nav filtered by role |
+| the same URL, and `/en/admin/mfa/enroll`, with a non-staff account | "No dashboard access" |
+| staff, first sign-in, no factor | redirect to `/en/admin/mfa/enroll` |
+| staff, factor enrolled, new sign-in | redirect to `/en/admin/mfa/verify` |
+| signed in as admin **and** `aal2` | dashboard renders, nav filtered by role |
 
 ---
 
@@ -290,19 +307,20 @@ returning id, email;
 ```
 
 `public.profiles.id` references `auth.users(id) on delete cascade`, so the
-profile row (and that role) go with it. The `returning` clause is the receipt:
-one row deleted, or none. Delete the TOTP entry from the authenticator app as
-well, and clear the staging values out of `.env.development.local` if the
-machine is shared.
+profile row (and that role) go with it; `auth.mfa_factors` cascades with the
+user as well. The `returning` clause is the receipt: one row deleted, or none.
+Delete the TOTP entry from the authenticator app as well, and clear the staging
+values out of `.env.development.local` if the machine is shared.
 
 ---
 
 ## 7. What this document could not verify
 
-1. **No enrollment/challenge screen exists** in the repository (verified by
-   reading `src/lib/auth/**` and grepping for `mfa`/`enroll`/`challenge`), so
-   the `aal2` half of the flow is documented from Supabase's API contract, not
-   from a successful run in this app.
+1. **The MFA screens have not been exercised against a live Supabase project.**
+   They are covered by unit tests of the decision table and of the redirect
+   validation, and by typecheck/lint, but no session was created, no factor was
+   enrolled and no code was verified while writing this — the steps in §3 are
+   the acceptance test for exactly that.
 2. The staging project's actual state — whether the base migrations, the
    `user_role` enum and the `on_auth_user_created` trigger are present — was not
    queried; §0 only says what must be true.

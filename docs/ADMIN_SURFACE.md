@@ -509,6 +509,67 @@ a separate domain, Deployment Protection, and the app's own login with staff
 role plus aal2 MFA. IP-based separation is explicitly **not** a requirement — it
 is also not available on Pro, since Trusted IPs are Enterprise-only (§2).
 
+## 8. Break-glass: a staff member loses their authenticator
+
+There is deliberately **no code path that skips the second factor** — no
+trusted-device cookie, no recovery link that signs straight in, no flag on the
+profile. Losing the phone is an out-of-band reset, and until it happens the
+account simply cannot open `/admin`: the gate answers `mfa_required` and sends
+the person to enrollment.
+
+### Prepare so the reset is boring
+
+- Give every staff account **a second TOTP factor** (a backup phone or the TOTP
+  entry of a password manager). The verify action challenges each enrolled
+  factor in turn, so a code from either device works and a lost phone is not an
+  outage.
+- Keep **at least two admins**, so the person who can remove a factor is never
+  the person who lost it. Removing a factor is a Supabase dashboard action, not
+  something the app exposes to other admins on purpose: a screen that can strip
+  someone's second factor is a screen that can be used to strip it.
+
+### Removing the factor (dashboard, preferred)
+
+1. Supabase Dashboard → **Authentication → Users** → open the affected user.
+   The user's detail view lists the enrolled factors (TOTP) with a delete
+   action; remove the TOTP factor there.
+2. Tell the person to sign in again. They now land on
+   `/{locale}/admin/mfa/enroll` and enroll the replacement device.
+3. Their existing `aal2` session keeps working until its token expires; if the
+   device is lost rather than replaced, also sign the user out
+   (Authentication → Users → the user → sign out) or reset the password, so the
+   old session cannot be refreshed.
+
+### Removing the factor (SQL, if the dashboard is unavailable)
+
+Run in the SQL Editor of the **same project** as the account. Replace the
+placeholder; this is a write.
+
+```sql
+-- WRITE. Removes every TOTP factor of one account so it can re-enroll.
+-- It does not grant access by itself: the account still needs the staff role
+-- and a fresh enrollment before /admin opens.
+delete from auth.mfa_factors f
+ using auth.users u
+ where f.user_id = u.id
+   and lower(u.email) = lower('REPLACE_WITH_STAFF_EMAIL')
+   and f.factor_type = 'totp';
+```
+
+Confirm the result — **READ-ONLY**:
+
+```sql
+select u.email, f.factor_type, f.status, f.created_at
+  from auth.mfa_factors f
+  join auth.users u on u.id = f.user_id
+ where lower(u.email) = lower('REPLACE_WITH_STAFF_EMAIL');
+```
+
+No rows is the expected state after the reset. Do not “fix” this by loosening
+`staff-check.ts`, by adding a temporary exemption, or by promoting a second
+account to bypass MFA: the only supported recovery is deleting the factor and
+enrolling again.
+
 ## Sources
 
 - Projects, multiple projects per repository, per-project domains and env:
