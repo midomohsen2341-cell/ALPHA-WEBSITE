@@ -143,11 +143,16 @@ function mapDbCategories(rows: DbCategory[]): Category[] {
   // enriched? For Phase 2 foundation with mock fallback primary path, return mock categories when DB
   // doesn't give us the full shape. We'll try a best-effort map.
   if (!mains.length) return mockCategories
-  const bySlug = new Map(mockCategories.map((c) => [c.slug, c]))
+  const bySlug = new Map<string, Category>(mockCategories.map((c) => [c.slug, c]))
   return mains.map((m) => {
-    const mock = bySlug.get(m.slug as Category['slug'])
+    // `m.slug` is a database value, not a compile-time constant: keep the row and
+    // its own slug exactly as stored (links and filters must follow the row) even
+    // when it is not one of the ten bundled slugs. Only the metadata that needs a
+    // known slug is taken from the bundled entry, and the icon falls back in the
+    // UI. Never drop a row here: a new category would disappear from the site.
+    const mock = bySlug.get(m.slug)
     return {
-      slug: m.slug as Category['slug'],
+      slug: m.slug,
       name: m.name,
       tagline: m.tagline || mock?.tagline || { en: '', ar: '' },
       summary: m.summary || mock?.summary || { en: '', ar: '' },

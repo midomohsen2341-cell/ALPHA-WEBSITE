@@ -21,7 +21,7 @@ import { ThemeToggle } from '@/components/theme/ThemeToggle'
 import { CartDrawer } from '@/components/cart/CartDrawer'
 import { Container } from '@/components/ui/Container'
 import { Link } from '@/i18n/navigation'
-import { pick, type CategorySlug, type LocalizedText } from '@/lib/catalog'
+import { pick, type LocalizedText } from '@/lib/catalog'
 import { useCart } from '@/components/cart/CartProvider'
 import { useWishlist } from '@/components/wishlist/WishlistProvider'
 import { cx } from '@/lib/cx'
@@ -29,7 +29,8 @@ import type { SearchItem } from '@/lib/data'
 import { site, whatsappLink } from '@/lib/site'
 import { LanguageSwitcher } from './LanguageSwitcher'
 
-type NavCategory = { slug: CategorySlug; name: LocalizedText }
+// Slugs come from the database, so the nav only treats them as link keys.
+type NavCategory = { slug: string; name: LocalizedText }
 type Panel = 'cart' | 'wishlist' | 'account' | null
 
 /**
