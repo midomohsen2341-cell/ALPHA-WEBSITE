@@ -7,6 +7,12 @@
 select n, check_name, expected, actual,
        case when expected = actual then 'PASS'
             when expected = 'INFO' then 'INFO'
+            -- Rows 6 and 7 compare sums of numeric columns, and row 4 compares
+            -- 0 against the sum of reserved: numeric keeps the column's scale,
+            -- so '0' and '0.000' are the same number and must not FAIL as text.
+            when expected ~ '^-?[0-9]+(\.[0-9]+)?$'
+             and actual ~ '^-?[0-9]+(\.[0-9]+)?$'
+             and expected::numeric = actual::numeric then 'PASS'
             else 'FAIL' end as status
 from (
   values

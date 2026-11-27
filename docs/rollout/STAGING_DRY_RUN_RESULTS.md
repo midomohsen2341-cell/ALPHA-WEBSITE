@@ -47,7 +47,7 @@ Taken from `docs/rollout/STAGING_DRY_RUN_RESULTS.md` (earlier version),
 | Migration | File | State on staging | Consequence for this sheet |
 | --- | --- | --- | --- |
 | 1 | `20261120000001_inventory_core.sql` | applied | `00` rows 2, 3, 10 FAIL by design |
-| 2 | `20261120000002_inventory_opening_balance.sql` | applied | `04` rows 3, 4 STOP by design; `05` row 22 FAIL by design |
+| 2 | `20261120000002_inventory_opening_balance.sql` | applied | `04` rows 3, 4 STOP by design; `05` row 22 FAIL by design; `06` rows 1, 3, 7 FAIL by design (products created after it ran) |
 | 3 | `20261121000003_reserve_guard.sql` | applied | `07` rows 1–9 PASS |
 | 4 | `20261121000004_shipping_rates_null_city.sql` | **not required** | out of scope; pricing decision pending. Only `00` rows 16–18 read it, and only as INFO |
 | 5 | `20261121000005_late_confirm.sql` | applied | `08` rows 1–6 PASS |
@@ -67,7 +67,7 @@ the sheet is still PASS.
 | 3 | `02-verify-backup.sql` | READ | Re-reads the same 8 counts next to the backup counts | 8 rows, `rows_now = rows_backup` for each. This file prints **no** status column: PASS is that decision, made by eye. Small drift on live tables is expected and is *not* a failure (its header says so); what matters is that all 8 backup tables exist | | |
 | 4 | `04-verify-before-opening-balance.sql` | READ | Gate between migration 1 and 2: one default warehouse, empty ledger, checkout paused | **EXPECTED FAIL** — rows **3 and 4** say `STOP` (note: this file says `STOP`, not `FAIL`) because the opening balance already ran. Rows 1, 2, 7 PASS; 5, 6, 8 INFO. Read the shape, do not act on it | | |
 | 5 | `05-verify-after-migration-1.sql` | READ | Post-migration-1 object checks: 3 tables, MAIN default warehouse, 8 enum labels, `fulfillment_mode`, check constraint, idempotent index, append-only trigger, RLS, 3 staff SELECT policies, grants, 7 ledger functions, no anon/authenticated EXECUTE | Rows **1–21 PASS**; **row 22 FAIL by design** — it asserts `stock_movements` is empty (the moment right after migration 1), and staging already holds opening-balance rows. Read row 22 as INFO and treat the rest as the real result | | |
-| 6 | `06-verify-after-migration-2.sql` | READ | Opening-balance integrity: one opening movement per stocked product, one level row per product, `reserved = 0`, cache = `floor(on_hand - reserved)` per product, totals agree | Rows **1–7 PASS**, rows 8–9 INFO showing cache total = ledger total (38 / 38 last read). Row 4 fails if any `reserved <> 0` is left over from the harness — release the holds (`scripts/staging-e2e.mjs release`) and re-run before judging | | |
+| 6 | `06-verify-after-migration-2.sql` | READ | Opening-balance integrity: one opening movement per stocked product, one level row per product, `reserved = 0`, cache = `floor(on_hand - reserved)` per product, totals agree | **Rows 1, 3 and 7 FAIL by design** on staging; rows 2, 4, 5 PASS; 8–9 INFO showing cache total = ledger total (38 / 38 last read). Rows 1, 3 and 7 all look for a `type = 'opening_balance'` movement, and staging products were created **after** migration 2 ran: they carry `stock > 0` but got no opening movement, so the two counts differ and the sums disagree. Rows 2 and 5 still PASS because those products were created through the app, so their level rows and movements exist — just not as `opening_balance`. **On production rows 1, 3 and 7 are the real test of migration 2** and must all PASS there, because the window runs with the catalog frozen and every stocked product receives its opening balance exactly once. Row 4 fails if any `reserved <> 0` is left over from the harness — release the holds (`scripts/staging-e2e.mjs release`) and re-run before judging | | |
 | 7 | `07-verify-after-migration-3.sql` | READ | Proves the two guard fixes are inside the *installed* function bodies, not just in git: `reservation_already_released`, `already_committed`, `group by product_id` in all four wrappers, `created_by` column, grants | Rows **1–9 PASS**, row 10 INFO (`stock_movements` row count). Any FAIL here means the deployed functions are older than migration 3 | | |
 | 8 | `08-verify-after-migration-5.sql` | READ | Proves the late-payment decision is installed: `late_confirm`, `v_late`, `insufficient_stock`, reads `stock_levels`, grants | Rows **1–6 PASS**, rows 7–8 INFO (movement count, committed orders). FAIL means `confirm_order_stock` is still the migration-3 body | | |
 | 9 | `09-grants-matrix.sql` | READ | 144-row privilege snapshot: 10 tables × 3 roles × 4 privileges, plus 8 functions × 3 roles EXECUTE | The query runs and **no row for an existing public object says `n/a`** (144 rows; `n/a` is only valid for an object that does not exist). Save the CSV — it is the file production `09` gets diffed against. **Purpose is reduced on staging:** the "before migration 1" snapshot can no longer be taken here, so this run only proves the query and records staging's current grants | | |
@@ -163,10 +163,14 @@ every `WRITES` script above, is one click from the wrong database.
    leave orders, holds and movements behind. Rows 5, 6, 7 and 10 of `30` and every
    row of `31` reflect that data; a non-zero there is only meaningful next to the
    order numbers in `31`.
-4. **`06` row 4 (`reserved = 0`) and `05` row 22 (`stock_movements` empty)** are
-   pre-migration assertions. They are the intended result in the window they were
-   written for and an expected FAIL/STOP on staging. Do not "fix" the database to
-   make them pass.
+4. **`06` rows 1, 3 and 7, `06` row 4 (`reserved = 0`) and `05` row 22
+   (`stock_movements` empty)** are point-in-time assertions. They are the intended
+   result in the window they were written for and an expected FAIL/STOP on
+   staging — rows 1, 3 and 7 only because staging products were created after
+   migration 2 ran. Do not "fix" the database to make them pass, and do not treat
+   their staging result as evidence about migration 2: **on production those three
+   rows are the real test**, taken in the maintenance window before any new
+   product exists.
 5. **`09`'s staging half is weakened.** It was written to be run before migration 1
    and again after migration 5 on the *same* database. Staging passed that point
    weeks ago, so this run yields one snapshot, not a diff. The real before/after

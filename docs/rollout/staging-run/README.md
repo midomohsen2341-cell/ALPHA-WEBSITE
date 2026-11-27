@@ -18,7 +18,7 @@ only the order and the payload.
 | 3 | `03_02-verify-backup.sql` | `02-verify-backup.sql` | READ | 8 rows, `rows_now = rows_backup` (no status column — judge by eye) |
 | 4 | `04_04-verify-before-opening-balance.sql` | `04-verify-before-opening-balance.sql` | READ | **STOP by design** — rows 3, 4 (the opening balance already ran) |
 | 5 | `05_05-verify-after-migration-1.sql` | `05-verify-after-migration-1.sql` | READ | rows 1–21 PASS; **row 22 FAIL by design** (asserts an empty ledger) |
-| 6 | `06_06-verify-after-migration-2.sql` | `06-verify-after-migration-2.sql` | READ | rows 1–7 PASS, 8–9 INFO |
+| 6 | `06_06-verify-after-migration-2.sql` | `06-verify-after-migration-2.sql` | READ | **rows 1, 3, 7 FAIL by design** (staging products were created after migration 2); rows 2, 4, 5 PASS; 8–9 INFO |
 | 7 | `07_07-verify-after-migration-3.sql` | `07-verify-after-migration-3.sql` | READ | rows 1–9 PASS, 10 INFO |
 | 8 | `08_08-verify-after-migration-5.sql` | `08-verify-after-migration-5.sql` | READ | rows 1–6 PASS, 7–8 INFO |
 | 9 | `09_09-grants-matrix.sql` | `09-grants-matrix.sql` | READ | 144 rows, no `n/a` for an object that exists |

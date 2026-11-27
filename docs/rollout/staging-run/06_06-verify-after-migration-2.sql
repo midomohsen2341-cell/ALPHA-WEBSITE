@@ -1,4 +1,4 @@
--- EXPECTED ON STAGING: PASS (rows 1-7 PASS, 8-9 INFO) — READ ONLY — order 6/13
+-- EXPECTED ON STAGING: rows 1, 3 and 7 FAIL by design (staging products were created after migration 2); rows 2, 4, 5 PASS; 8-9 INFO — READ ONLY — order 6/13
 -- READ-ONLY. Verify 20261120000002_inventory_opening_balance.sql.
 --
 -- Migration 2 already raises if the cache and the ledger disagree; this file is
@@ -8,6 +8,12 @@
 select n, check_name, expected, actual,
        case when expected = actual then 'PASS'
             when expected = 'INFO' then 'INFO'
+            -- Rows 6 and 7 compare sums of numeric columns, and row 4 compares
+            -- 0 against the sum of reserved: numeric keeps the column's scale,
+            -- so '0' and '0.000' are the same number and must not FAIL as text.
+            when expected ~ '^-?[0-9]+(\.[0-9]+)?$'
+             and actual ~ '^-?[0-9]+(\.[0-9]+)?$'
+             and expected::numeric = actual::numeric then 'PASS'
             else 'FAIL' end as status
 from (
   values
