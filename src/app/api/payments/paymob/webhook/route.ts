@@ -2,13 +2,26 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { processPaymobCallback, type PaymobOrder, type PaymobWebhookDeps } from '@/lib/payments/paymob-webhook'
+import { appendOrderNote } from '@/lib/payments/order-notes'
 import { sendOrderStatusEmail } from '@/lib/commerce/email'
 import { inventoryLedgerEnabled } from '@/lib/inventory/flag'
 import { confirmOrderStock, releaseOrderStock } from '@/lib/inventory/server'
 
 type OrderRow = PaymobOrder & Record<string, unknown>
+type Admin = ReturnType<typeof createAdminClient>
 
-function makeDeps(admin: ReturnType<typeof createAdminClient>): PaymobWebhookDeps {
+/**
+ * Read the current notes and return them with `note` appended. Reading first
+ * keeps earlier notes (including ones an admin typed) and skips a flag that is
+ * already recorded; `appendOrderNote` also bounds the column length.
+ */
+async function nextOrderNotes(admin: Admin, order: PaymobOrder, note: string): Promise<string> {
+  const { data } = await admin.from('orders').select('notes').eq('id', order.id).maybeSingle()
+  const fresh = data ? ((data as { notes?: string | null }).notes ?? null) : (order.notes ?? null)
+  return appendOrderNote(fresh, note)
+}
+
+function makeDeps(admin: Admin): PaymobWebhookDeps {
   return {
     async recordEvent({ eventKey, payload }) {
       const { error } = await admin.from('payment_events').insert({
@@ -61,12 +74,13 @@ function makeDeps(admin: ReturnType<typeof createAdminClient>): PaymobWebhookDep
         // visible for a human instead of dropping it silently.
         const reason = String((commit as any)?.error || 'unknown')
         console.error(`[paymob] stock commit failed order=${order.id} tx=${txId} error=${reason}`)
+        const notes = await nextOrderNotes(admin, order, `stock_commit_failed:${reason}:manual_review`)
         await admin
           .from('orders')
           .update({
             payment_status: 'paid',
             paymob_transaction_id: txId,
-            notes: `stock_commit_failed:${reason}:manual_review`,
+            notes,
           })
           .eq('id', order.id)
         await admin.from('order_status_history').insert({
@@ -80,13 +94,16 @@ function makeDeps(admin: ReturnType<typeof createAdminClient>): PaymobWebhookDep
       }
 
       const late = ledger && commitResult.ok === true && commitResult.late_confirm === true
+      const lateNotes = late
+        ? await nextOrderNotes(admin, order, 'stock_confirmed_late:reservation_already_released')
+        : null
       await admin
         .from('orders')
         .update({
           status: order.status === 'pending' ? 'confirmed' : order.status,
           payment_status: 'paid',
           paymob_transaction_id: txId,
-          ...(late ? { notes: 'stock_confirmed_late:reservation_already_released' } : {}),
+          ...(lateNotes ? { notes: lateNotes } : {}),
         })
         .eq('id', order.id)
       await admin.from('order_status_history').insert({
@@ -114,7 +131,8 @@ function makeDeps(admin: ReturnType<typeof createAdminClient>): PaymobWebhookDep
     },
 
     async flagForReview(order, note) {
-      const { error } = await admin.from('orders').update({ notes: note }).eq('id', order.id)
+      const notes = await nextOrderNotes(admin, order, note)
+      const { error } = await admin.from('orders').update({ notes }).eq('id', order.id)
       if (error) {
         console.error(`[paymob] could not flag order=${order.id} for review error=${error.code ?? 'unknown'}`)
         return
