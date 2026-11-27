@@ -1,46 +1,178 @@
-# Staging dry run — results sheet
+# Staging dry run — run sheet
 
-Fill the **Actual** and **Pass/Fail** columns while running each script on the
-**staging** project, one Supabase SQL Editor run each. Then paste the completed
-sheet back for review.
+Follow this **top to bottom, in the Supabase SQL Editor of the STAGING project**,
+one script per run. Fill the **PASS/FAIL** and **Notes** columns as you go, then
+paste the finished sheet back for review.
 
-Rules: run in the order below, capture the output verbatim (the SQL Editor only
-shows the last statement per run), and stop at the first unexpected FAIL.
+Nothing here is run by an agent: no script in this file has been executed against
+any database at the time of writing, and none of the expected values below come
+from a live read except where marked "last read".
 
-Expected values come from each file's own header. Staging already has the
-inventory migrations applied, which is exactly why **`00` and `04` must FAIL** —
-they describe a database *before* the ledger exists. A PASS on those two means
-the script is not testing what it claims.
+## How to run one script
 
-| # | Script | Expected on staging | Actual | Pass/Fail |
-| --- | --- | --- | --- | --- |
-| 1 | `01-backup.sql` (**WRITES**) | Creates `backup.bak_<date>_*` copies, then prints per-table `MATCH` counts. Fails if a `backup` table from an earlier run already exists — re-date or drop it intentionally, do not force | | |
-| 2 | `02-verify-backup.sql` | Every count `MATCH`, every comparison `PASS` | | |
-| 3 | `05-verify-after-migration-1.sql` | All gate rows `PASS` (inventory core installed: tables, 7 functions, enum, `products.fulfillment_mode`) | | |
-| 4 | `06-verify-after-migration-2.sql` | All `PASS`; cache total equals ledger `on_hand` total (staging last read 38 / 38) | | |
-| 5 | `07-verify-after-migration-3.sql` | All `PASS`; released-reservation guard and per-product aggregation both present in the installed function bodies | | |
-| 6 | `08-verify-after-migration-5.sql` | All `PASS`; late-confirm function decides before writing and reports `late_confirm` | | |
-| 7 | `09-grants-matrix.sql` | Same rows as the pre-migration snapshot, **except** the new inventory objects (warehouses, `stock_levels`, `stock_movements`, 7 functions). Diff the two outputs | | |
-| 8 | `10-verify-cron.sql` | `PASS` on job existence, `active`, schedule and 0 failed runs; `INFO` on the remaining rows. Re-run after ~10 minutes to see run counts accumulate. Fails outright with "relation cron.job does not exist" if pg_cron is unavailable — that failure is the answer | | |
-| 9 | `20-reconcile-prod.sql` | No `DRIFT` rows, `cache total == ledger available total`, final row `TOTAL … PASS` (staging last read 38 / 38) | | |
-| 10 | `30-monitor-24h.sql` | Every threshold row within range: drift 0, cache == ledger, `reserved <= on_hand` everywhere, holds older than 30 min 0, paid-but-not-committed 0, `manual_review` 0, late confirmations 0, duplicate reserves 0, oldest live hold < 30 min | | |
+1. Open the staging project → SQL Editor → New query.
+2. Paste the **whole** file, comments included, and press Run once.
+3. The editor only shows the result of the **last** statement — every file in
+   `docs/rollout/` is a single statement on purpose, so one run = one complete
+   checklist. Nothing is split across runs.
+4. Capture the grid: "Download CSV" and name it `<script>-staging.csv`. The
+   `09` output is a baseline file you will diff later; keep it.
+5. Record every row whose `status` column is not `PASS`/`INFO` in the Notes
+   column below, verbatim (`check_name` + `actual`).
+6. Stop at the first **unexpected** FAIL. An EXPECTED FAIL is a row this sheet
+   predicts; an unexpected FAIL means the staging database does not match its
+   migrations and nothing after it can be trusted.
 
-## Must FAIL by design
+The SQL Editor runs as the project owner (`postgres`), not as `anon` or
+`authenticated`. That is why the `has_table_privilege` / `has_function_privilege`
+rows in `05`, `07`, `08` and `09` measure the real grants rather than what your
+RLS role happens to see.
 
-| # | Script | Expected on staging | Actual | Pass/Fail |
-| --- | --- | --- | --- | --- |
-| — | `00-verify-before-any.sql` | **EXPECTED TO FAIL** — `warehouses`, `stock_levels`, `stock_movements` and the ledger functions already exist here, so the "object absent" rows fail. Only the grant rows and the shipping-rate `INFO` rows carry information | | |
-| — | `04-verify-before-opening-balance.sql` | **EXPECTED TO FAIL** — the opening balance is already applied, so "no ledger movements yet" is false. Read the shape of the output, do not act on it | | |
+## Staging state this sheet assumes
 
-## Notes to record alongside the sheet
+Taken from `docs/rollout/STAGING_DRY_RUN_RESULTS.md` (earlier version),
+`docs/PRODUCTION_ROLLOUT.md` §9 and the migration headers, on 2026-11-27:
 
-1. **`10` is the only script that answers the pg_cron/plan question** before
-   production. Record the exact output, and whether `cron.job` exists at all.
-2. **`01` is the only WRITES script in this list.** It copies, it does not
-   modify; the drop (`03`) is deliberately not part of this run.
-3. Save the `09` output as a file: it is the baseline the production `09` will be
-   diffed against.
-4. Any FAIL on 05–08 means the installed object does not match its migration —
-   do not continue to the next migration or to a deploy.
-5. The staging database state at preparation time (2026-11-27): migrations
-   1–3 + 5 applied, 6 scheduled; `00`/`04` therefore fail as described.
+| Migration | File | State on staging | Consequence for this sheet |
+| --- | --- | --- | --- |
+| 1 | `20261120000001_inventory_core.sql` | applied | `00` rows 2, 3, 10 FAIL by design |
+| 2 | `20261120000002_inventory_opening_balance.sql` | applied | `04` rows 3, 4 STOP by design; `05` row 22 FAIL by design |
+| 3 | `20261121000003_reserve_guard.sql` | applied | `07` rows 1–9 PASS |
+| 4 | `20261121000004_shipping_rates_null_city.sql` | **not required** | out of scope; pricing decision pending. Only `00` rows 16–18 read it, and only as INFO |
+| 5 | `20261121000005_late_confirm.sql` | applied | `08` rows 1–6 PASS |
+| 6 | `20261121000006_cron_release_expired.sql` | **contradictory records** | the earlier sheet says "scheduled"; `docs/PRODUCTION_ROLLOUT.md` §9 calls it "the one migration staging has *not* had". Script `10` settles it — see the three outcomes below |
+
+Cache total equals ledger available total on staging; last read **38 / 38**
+(`06` rows 8–9 and `20`'s TOTAL). That 38 is a baseline, not an assertion: if
+staging has moved since, the two sides must still be **equal to each other**, and
+the sheet is still PASS.
+
+## Run order and expected results
+
+| # | Script | R/W | What it does | Expected on staging | PASS/FAIL | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `00-verify-before-any.sql` | READ | Pre-migration preconditions: 7 base tables, ledger objects *absent*, `products.fulfillment_mode` absent, column types, negative/NULL stock, plus INFO baselines (product count, `sum(stock)`, DB size, shipping-rate Oddities) | **EXPECTED FAIL** — rows **2, 3, 10** FAIL (warehouses/stock_levels/stock_movements, `fulfillment_mode` and the enum all already exist). Rows 1, 4–9, 11, 12 PASS. Rows 13–18 INFO | | |
+| 2 | `01-backup.sql` | **WRITES** | Copies 8 public tables (`products`, `categories`, `orders`, `order_items`, `payment_events`, `coupon_redemptions`, `shipping_rates`, `settings`) into `backup.bak_20261125_*`, revokes access, then prints original vs copy row counts | 8 rows, every one `MATCH`. Fails loudly (and rolls back) if `backup.bak_20261125_*` already exists from an earlier run — that is the script working as designed, not a bug | | |
+| 3 | `02-verify-backup.sql` | READ | Re-reads the same 8 counts next to the backup counts | 8 rows, `rows_now = rows_backup` for each. This file prints **no** status column: PASS is that decision, made by eye. Small drift on live tables is expected and is *not* a failure (its header says so); what matters is that all 8 backup tables exist | | |
+| 4 | `04-verify-before-opening-balance.sql` | READ | Gate between migration 1 and 2: one default warehouse, empty ledger, checkout paused | **EXPECTED FAIL** — rows **3 and 4** say `STOP` (note: this file says `STOP`, not `FAIL`) because the opening balance already ran. Rows 1, 2, 7 PASS; 5, 6, 8 INFO. Read the shape, do not act on it | | |
+| 5 | `05-verify-after-migration-1.sql` | READ | Post-migration-1 object checks: 3 tables, MAIN default warehouse, 8 enum labels, `fulfillment_mode`, check constraint, idempotent index, append-only trigger, RLS, 3 staff SELECT policies, grants, 7 ledger functions, no anon/authenticated EXECUTE | Rows **1–21 PASS**; **row 22 FAIL by design** — it asserts `stock_movements` is empty (the moment right after migration 1), and staging already holds opening-balance rows. Read row 22 as INFO and treat the rest as the real result | | |
+| 6 | `06-verify-after-migration-2.sql` | READ | Opening-balance integrity: one opening movement per stocked product, one level row per product, `reserved = 0`, cache = `floor(on_hand - reserved)` per product, totals agree | Rows **1–7 PASS**, rows 8–9 INFO showing cache total = ledger total (38 / 38 last read). Row 4 fails if any `reserved <> 0` is left over from the harness — release the holds (`scripts/staging-e2e.mjs release`) and re-run before judging | | |
+| 7 | `07-verify-after-migration-3.sql` | READ | Proves the two guard fixes are inside the *installed* function bodies, not just in git: `reservation_already_released`, `already_committed`, `group by product_id` in all four wrappers, `created_by` column, grants | Rows **1–9 PASS**, row 10 INFO (`stock_movements` row count). Any FAIL here means the deployed functions are older than migration 3 | | |
+| 8 | `08-verify-after-migration-5.sql` | READ | Proves the late-payment decision is installed: `late_confirm`, `v_late`, `insufficient_stock`, reads `stock_levels`, grants | Rows **1–6 PASS**, rows 7–8 INFO (movement count, committed orders). FAIL means `confirm_order_stock` is still the migration-3 body | | |
+| 9 | `09-grants-matrix.sql` | READ | 144-row privilege snapshot: 10 tables × 3 roles × 4 privileges, plus 8 functions × 3 roles EXECUTE | The query runs and **no row for an existing public object says `n/a`** (144 rows; `n/a` is only valid for an object that does not exist). Save the CSV — it is the file production `09` gets diffed against. **Purpose is reduced on staging:** the "before migration 1" snapshot can no longer be taken here, so this run only proves the query and records staging's current grants | | |
+| 10 | `10-verify-cron.sql` | READ | Reads `cron.job` / `cron.job_run_details`: job exists, active, `*/5 * * * *`, command calls `release_expired_reservations`, failed runs | Three legitimate outcomes — see **"Outcome A/B/C"** below. Rows 1–4 PASS and row 7 `0` = job live; 5, 6, 8, 9, 10 INFO. A brand-new job has no history, so 8/9 honestly report `never` for up to ~5 minutes | | |
+| 11 | `20-reconcile-prod.sql` | READ | Per-product cache vs ledger reconcile (`greatest(0, floor(on_hand - reserved))`), DRIFT rows first, TOTAL row last. Read-only: it repairs nothing | No `DRIFT` rows, final row `TOTAL (… products, 0 drifted) … PASS`, cache total = ledger available total (38 / 38 last read). One unit of deviation on a product with a live hold is expected between reserve and confirm — run it when staging is quiet. The filename says `prod`; the SQL is environment-agnostic and is the staging check too | | |
+| 12 | `30-monitor-24h.sql` | READ | 11 first-24h thresholds: per-product drift, cache vs ledger totals, per-warehouse `reserved <= on_hand`, stale holds, paid-but-uncommitted, `manual_review` flags, late confirmations, duplicate reserves, movement mix, oldest hold age, cron status | Rows 1, 4, 5, 8 = `0`; row 2 `equal`; row 3 `reserved <= on_hand` for every warehouse; rows 6, 7 = `0 — investigate any hit`; row 10 `< 30`; row 11 `true / 0`; row 9 lists `reserve, release, sale`. **Needs pg_cron** (row 11) — without it the whole statement errors | | |
+| 13 | `31-monitor-orders.sql` | READ | Order-level detail behind the counts: one row per order touched in 24h (or carrying a `stock_*` note), with reserve/release/sale/sale_return counts | Rows appear for every recent order and each matches the shapes in the file header: COD or paid online confirmed → 1/1/1 + `stock_committed`; abandoned online after the sweep → 1/1/0; late → 1/1/1 + `stock_confirmed_late:%`; manual review → paid, not committed, `stock_commit_failed:%`. **No threshold**: this is the file you read after a bad number in `30` | | |
+
+Not in this run: `03-drop-backups.sql` (drops the backup) and
+`optional-shipping-rates-template.sql` (prices). See **"Never run on staging"**.
+
+### `10-verify-cron.sql` — the three outcomes
+
+`cron.job` lives in the `cron` schema, so this is the only script that answers the
+pg_cron/plan question before production. Record which outcome you got:
+
+- **Outcome A — the statement errors with `relation "cron.job" does not exist`.**
+  pg_cron is unavailable on this project. That error *is* the answer, not a bug in
+  the file. Consequence: migration 6 cannot be applied here, the 30-minute sweep
+  has no scheduler, and production will inherit the same gap → **NO-GO** on
+  production until the plan/extension is sorted or an alternative scheduler is
+  chosen.
+- **Outcome B — the query runs, rows 1–4 report `false` / `n/a` / `false`.**
+  pg_cron exists but the job does not. Apply
+  `supabase/migrations/20261121000006_cron_release_expired.sql` on staging, then
+  re-run `10` and wait ~10 minutes for run history before filling the sheet.
+- **Outcome C — rows 1–4 PASS.** The job is live. Re-run `10` after ten minutes to
+  watch runs accumulate, and leave the job running: the sweep is proven by
+  waiting (a backdated card order releases within 5 minutes), never by calling
+  the RPC by hand.
+
+## Re-running an already-applied migration on staging
+
+You should not need to. If a check fails and you are tempted to re-apply a
+migration file, this is what actually happens — several are *not* the no-op they
+look like.
+
+| Migration | Re-run on staging | Detail |
+| --- | --- | --- |
+| `20261120000001_inventory_core.sql` | **NO ERROR BUT NOT A NO-OP — do not re-run** | `create table/index if not exists`, `drop trigger if exists`, `on conflict do nothing` and the `duplicate_object` catch make it survivable, but it also does `create or replace function` for `reserve_order_stock`, `confirm_order_stock`, `release_order_stock` and `return_order_stock`. Re-running it **reverts those four bodies to the pre-0003 versions** (no `reservation_already_released` guard, no per-product aggregation), silently undoing migration 3. `07` would then FAIL. Recover with `20261121000003` + `20261121000005`. |
+| `20261120000002_inventory_opening_balance.sql` | **No-op when nothing is reserved; ERROR otherwise** | Skips products that already have an `opening_balance` movement, and only overwrites `stock_levels` rows whose `reserved = 0`. Then it asserts; any leftover hold raises `opening_balance_reserved_not_zero:<n>` and rolls the whole block back. On a clean staging it changes nothing and commits. |
+| `20261121000003_reserve_guard.sql` | **Safe no-op** | `add column if not exists` + four `create or replace function` with identical bodies. |
+| `20261121000004_shipping_rates_null_city.sql` | **Safe no-op (converges)** | The `update` finds no blank city, the `delete` finds no duplicate, `create unique index if not exists` and `drop constraint if exists` + re-add succeed. Not required by this sheet. |
+| `20261121000005_late_confirm.sql` | **Safe no-op** | One `create or replace function`. |
+| `20261121000006_cron_release_expired.sql` | **Idempotent by design** | `create extension if not exists`, unschedules any job with that name, then schedules one. Re-running is also how the schedule is changed; there is never a second copy. |
+
+If a *verification* script fails, fix the cause (usually: run the missing
+migration, or release staging's leftover holds) — do not "fix" it by re-running
+migration 1.
+
+## Never run on staging — and what is never safe on production
+
+Two different dangers; they point in opposite directions.
+
+| Script | On **staging** | On **production** |
+| --- | --- | --- |
+| `03-drop-backups.sql` | ⛔ **Not part of this run.** Harmless here (`drop table if exists`, nothing to drop) but it destroys the `01` evidence you just collected | ⛔ **WRITES, irreversible.** Only after the ledger has been live for the agreed 14-day window and `02` has been read one last time. Deleting these tables removes the only copy of pre-rollout rows |
+| `optional-shipping-rates-template.sql` | ⛔ **Never.** It overwrites staging prices and encodes a business decision that is not staging's to make | ⛔ **Never** as part of this rollout: not a migration, must stay out of `supabase/migrations`, and only valid after `20261121000004` with the owner's final numbers |
+| `01-backup.sql` | ⚠️ **Writes on staging on purpose** (this run uses it to prove the statement parses and the 8-table list is complete). It leaves 8 `backup.bak_20261125_*` tables behind, because `03` is not in this run. Drop them intentionally later or leave them | ✅ **Mandatory, first, with checkout traffic paused.** This is the only way back on a plan without point-in-time recovery |
+| `20261120000001_inventory_core.sql` | ⛔ **Never re-run** (reverts migration 3's function bodies) | ⛔ **Never re-run** (same reason, on production data) |
+| `20261120000002_inventory_opening_balance.sql` | ⛔ Never re-run while any hold is live | ⛔ **Never re-run after go-live** — it rewrites `stock_levels.on_hand` from `products.stock`. Apply once, in the maintenance window |
+| `20-reconcile-prod.sql` | ✅ Safe and expected here (read-only) | ✅ Safe (read-only). It reports; a repair is an `adjustment` with a reason from `/admin/inventory`, never an edit of `products.stock` |
+| `30` / `31` | ✅ Safe (read-only) | ✅ Safe (read-only) |
+
+Also never on staging: running these against the **production** project by habit.
+Check the project name in the editor's breadcrumb before every Run — `01`, and
+every `WRITES` script above, is one click from the wrong database.
+
+## Known gaps in what this sheet can certify
+
+1. **Nothing here is behavioural.** `05`–`09` read the catalog and function text;
+   they do not place an order. The reserve/confirm/release behaviour is proved by
+   `scripts/staging-e2e.mjs` and Scenario L, not by SQL. A green `05`–`09` means
+   "the objects are installed", not "checkout is correct".
+2. **`30` rows 6 and 7 match the *start* of `orders.notes`.** The webhook now
+   **appends** flags (one per line) instead of replacing `notes`. These two rows
+   (`notes like 'stock_commit_failed:%manual_review'`, `notes like
+   'stock_confirmed_late:%'`) and `31`'s `notes like 'stock\_%'` only see a flag
+   that is the **first** line of the column. An order flagged once and then
+   flagged again keeps its newest flag at the end and disappears from these
+   counts, so a `0` there is weaker evidence than it looks. The admin filter
+   (`%manual_review:%`) is not anchor-sensitive, so the dashboard and row 6 can
+   legitimately disagree. Not changed by this doc — decide separately whether the
+   monitor queries should use `'%…%'`.
+3. **Staging is not clean.** The harness, Scenario L and Paymob test-mode runs
+   leave orders, holds and movements behind. Rows 5, 6, 7 and 10 of `30` and every
+   row of `31` reflect that data; a non-zero there is only meaningful next to the
+   order numbers in `31`.
+4. **`06` row 4 (`reserved = 0`) and `05` row 22 (`stock_movements` empty)** are
+   pre-migration assertions. They are the intended result in the window they were
+   written for and an expected FAIL/STOP on staging. Do not "fix" the database to
+   make them pass.
+5. **`09`'s staging half is weakened.** It was written to be run before migration 1
+   and again after migration 5 on the *same* database. Staging passed that point
+   weeks ago, so this run yields one snapshot, not a diff. The real before/after
+   diff must be taken on production.
+6. **`01` on staging tests the statement, not the backup.** Staging's rows are
+   disposable; the production `01` is the one whose `MATCH` counts matter, and it
+   must run with checkout paused or the comparison is unstable.
+
+## Go / no-go
+
+Fill this in after the last script.
+
+| Condition | Result |
+| --- | --- |
+| `00` and `04` failed exactly as predicted (and only as predicted) | |
+| `01` printed 8 `MATCH` rows; `02` ran with all 8 backup tables present | |
+| `05`–`09` PASS apart from the expected rows called out above | |
+| `10` reached Outcome C (job active, 0 failed runs) | |
+| `20` has no `DRIFT` rows and ends `TOTAL … PASS` | |
+| `30` rows 1, 2, 3, 4, 5, 8 within threshold; rows 6, 7, 10 at 0 / `< 30` | |
+| `31` shows only the expected movement shapes | |
+
+**GO** for the production window only if every row above holds and `10` reached
+Outcome C. **NO-GO** if any of `05`–`09` fails unexpectedly, if `20` shows DRIFT,
+if `10` reached Outcome A (no pg_cron), or if `01`/`02` did not produce 8 matching
+tables — in those cases record the failing row verbatim and stop; the next script
+cannot tell you anything new.
