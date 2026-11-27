@@ -90,25 +90,57 @@ describe('getAdminAccess: role gate', () => {
     useClient({ user: CUSTOMER, role: null })
     await expect(getAdminAccess()).resolves.toMatchObject({ status: 'forbidden', reason: 'role' })
   })
+
+  it('never routes a customer to the MFA screens, even on an aal2 session', async () => {
+    useClient({ user: CUSTOMER, role: 'customer', aal: aal('aal2') })
+    await expect(getAdminAccess()).resolves.toMatchObject({ status: 'forbidden', reason: 'role' })
+    useClient({ user: CUSTOMER, role: 'customer', aal: aal('aal1', 'aal2') })
+    await expect(getAdminAccess()).resolves.toMatchObject({ status: 'forbidden', reason: 'role' })
+  })
 })
 
-describe('getAdminAccess: second factor', () => {
-  it('forbids staff on a password-only (aal1) session', async () => {
-    useClient({ user: STAFF, role: 'admin', aal: aal('aal1', 'aal2') })
+describe('getAdminAccess: password-only staff session', () => {
+  it('sends staff with no verified factor to enrollment (aal1 → aal1)', async () => {
+    useClient({ user: STAFF, role: 'admin', aal: aal('aal1', 'aal1') })
     await expect(getAdminAccess()).resolves.toEqual({
-      status: 'forbidden',
+      status: 'mfa_required',
+      userId: 'u1',
       email: 'staff@example.com',
-      reason: 'mfa',
+      next: 'enroll',
     })
   })
 
-  it('forbids staff who have no factor enrolled yet', async () => {
-    useClient({ user: STAFF, role: 'editor', aal: aal('aal1', 'aal1') })
+  it('sends staff with a verified factor to the challenge (aal1 → aal2)', async () => {
+    useClient({ user: STAFF, role: 'editor', aal: aal('aal1', 'aal2') })
+    await expect(getAdminAccess()).resolves.toEqual({
+      status: 'mfa_required',
+      userId: 'u1',
+      email: 'staff@example.com',
+      next: 'verify',
+    })
+  })
+
+  it('does not leak a session on either MFA outcome', async () => {
+    useClient({ user: STAFF, role: 'support', aal: aal('aal1', 'aal2') })
+    const access = await getAdminAccess()
+    expect(access.status).toBe('mfa_required')
+    expect(access).not.toHaveProperty('session')
+  })
+})
+
+describe('getAdminAccess: unknown or failed assurance reads are denied', () => {
+  it('denies a null level', async () => {
+    useClient({ user: STAFF, role: 'support', aal: aal(null, null) })
     await expect(getAdminAccess()).resolves.toMatchObject({ status: 'forbidden', reason: 'mfa' })
   })
 
-  it('forbids a null level', async () => {
-    useClient({ user: STAFF, role: 'support', aal: aal(null, null) })
+  it('denies an undocumented level instead of guessing', async () => {
+    useClient({ user: STAFF, role: 'admin', aal: aal('aal3', 'aal3') })
+    await expect(getAdminAccess()).resolves.toMatchObject({ status: 'forbidden', reason: 'mfa' })
+  })
+
+  it('denies when aal1 is followed by an unreadable next level', async () => {
+    useClient({ user: STAFF, role: 'admin', aal: aal('aal1', null) })
     await expect(getAdminAccess()).resolves.toMatchObject({ status: 'forbidden', reason: 'mfa' })
   })
 
@@ -121,7 +153,9 @@ describe('getAdminAccess: second factor', () => {
     useClient({ user: STAFF, role: 'admin', aalThrows: true })
     await expect(getAdminAccess()).resolves.toMatchObject({ status: 'forbidden', reason: 'mfa' })
   })
+})
 
+describe('getAdminAccess: verified session', () => {
   it('allows staff on a verified (aal2) session', async () => {
     useClient({ user: STAFF, role: 'admin', aal: aal('aal2', 'aal2') })
     await expect(getAdminAccess()).resolves.toEqual({
@@ -139,6 +173,11 @@ describe('getAdminAccess: second factor', () => {
 describe('authorize', () => {
   it('inherits the MFA requirement for mutations', async () => {
     useClient({ user: STAFF, role: 'admin', aal: aal('aal1', 'aal2') })
+    await expect(authorize()).resolves.toEqual({ ok: false, error: 'forbidden' })
+  })
+
+  it('refuses every mutation while enrollment is pending', async () => {
+    useClient({ user: STAFF, role: 'admin', aal: aal('aal1', 'aal1') })
     await expect(authorize()).resolves.toEqual({ ok: false, error: 'forbidden' })
   })
 

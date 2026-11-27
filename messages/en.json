@@ -626,7 +626,35 @@
     "accessDenied": {
       "title": "No dashboard access",
       "body": "This account is signed in as a customer. An administrator must give it a staff role before it can open the dashboard.",
+      "mfaBody": "We could not confirm the second factor on this session. Sign in again, and if it keeps happening ask another administrator to check your authenticator.",
       "signIn": "Sign in with another account"
+    },
+    "mfa": {
+      "title": "Two-step verification",
+      "enrollHeading": "Set up two-step verification",
+      "enrollBody": "Your dashboard account needs an authenticator app as a second step. You do this once; afterwards you enter a 6-digit code each time you sign in.",
+      "enrollStepApp": "Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password…).",
+      "enrollStepScan": "Scan the QR code, or type the setup key if the camera does not work.",
+      "enrollStepCode": "Enter the 6-digit code the app shows to finish.",
+      "enrollStart": "Start setup",
+      "scanHint": "Scan this code with your authenticator app.",
+      "qrAlt": "Authenticator setup QR code",
+      "secretLabel": "Setup key (manual entry)",
+      "secretHint": "Keep this key private. It is the same secret the QR code contains.",
+      "codeLabel": "6-digit code",
+      "codeHint": "Codes change every 30 seconds.",
+      "submitEnroll": "Verify and open the dashboard",
+      "submitVerify": "Verify",
+      "working": "Checking…",
+      "verifyBody": "Open your authenticator app and enter the 6-digit code for this account to continue.",
+      "supportNote": "Lost your phone? Ask another administrator to remove the factor from your account, then set it up again.",
+      "errors": {
+        "invalid": "That code was not accepted. Check the app and try again.",
+        "rate": "Too many attempts. Wait a few minutes and try again.",
+        "stale": "That setup is no longer valid. Start again.",
+        "forbidden": "This account cannot use this screen. Sign in again.",
+        "generic": "The code could not be checked. Try again."
+      }
     },
     "unconfigured": {
       "title": "Database not configured",
@@ -738,7 +766,9 @@
       "newMessages": "New messages",
       "publishedProducts": "Published products",
       "noOrders": "No orders yet.",
-      "viewAll": "View all"
+      "viewAll": "View all",
+      "needsReview": "Orders needing manual review",
+      "needsReviewNote": "Orders whose notes carry a manual_review: or stock_commit_failed flag. Read-only count; the payment webhook owns these notes."
     },
     "orders": {
       "title": "Orders",
@@ -767,7 +797,9 @@
       "contact": "Contact",
       "noHistory": "No status changes recorded.",
       "by": "by",
-      "paymentCode": "Payment method"
+      "paymentCode": "Payment method",
+      "review": "Review",
+      "needsReview": "Needs manual review"
     },
     "products": {
       "title": "Products",

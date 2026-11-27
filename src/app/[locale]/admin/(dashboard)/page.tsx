@@ -52,6 +52,20 @@ export default async function AdminOverviewPage({ params }: { params: Promise<{ 
             {card.note ? <p className="mt-1 text-[11px] leading-relaxed text-ink-soft/70">{card.note}</p> : null}
           </div>
         ))}
+        <Link
+          href="/admin/orders?review=needs_review"
+          className="rounded-card border border-line bg-surface p-4 shadow-card transition hover:border-brand/30"
+        >
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-soft/70">
+            {t('overview.needsReview')}
+          </p>
+          <p className="mt-2 text-xl font-bold text-ink" dir="ltr">
+            {data.needsReview}
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-ink-soft/70">
+            {t('overview.needsReviewNote')}
+          </p>
+        </Link>
       </section>
 
       <section className="rounded-card border border-line bg-surface p-4 shadow-card">

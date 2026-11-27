@@ -202,8 +202,9 @@ export default async function AdminProductsPage({
         labels={{
           prev: t('pagination.prev'),
           next: t('pagination.next'),
-          pageInfo: t('pagination.pageInfo'),
-          total: t('pagination.total'),
+          // Raw templates: `Pagination` fills {page}/{pages}/{total} itself.
+          pageInfo: t.raw('pagination.pageInfo') as string,
+          total: t.raw('pagination.total') as string,
         }}
       />
     </div>
