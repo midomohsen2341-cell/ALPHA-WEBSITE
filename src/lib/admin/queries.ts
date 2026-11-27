@@ -19,6 +19,15 @@ export const PAYMENT_STATUSES = ['pending', 'authorized', 'paid', 'failed', 'ref
 export const PRODUCT_STATUSES = ['draft', 'published', 'archived'] as const
 export const MESSAGE_STATUSES = ['new', 'read', 'replied', 'archived'] as const
 
+export const ORDER_REVIEW_FILTERS = ['needs_review'] as const
+
+/**
+ * Orders a human must look at. The Paymob webhook writes machine-readable flags
+ * into `orders.notes` (see `src/lib/payments/order-notes.ts`), so these two
+ * substrings are the whole review queue. Read-only: the webhook owns the notes.
+ */
+const REVIEW_NOTE_FILTER = 'notes.ilike.%manual_review:%,notes.ilike.%stock_commit_failed%'
+
 export type OrderRow = {
   id: string
   order_number: string
@@ -79,6 +88,7 @@ export async function getOverview() {
     lowStock: [] as ProductRow[],
     newMessages: 0,
     publishedProducts: 0,
+    needsReview: 0,
   }
   if (!isDb) return empty
   try {
@@ -125,6 +135,11 @@ export async function getOverview() {
       .select('id', { count: 'exact', head: true })
       .eq('status', 'published')
 
+    const { count: needsReview } = await supabase
+      .from('orders')
+      .select('id', { count: 'exact', head: true })
+      .or(REVIEW_NOTE_FILTER)
+
     return {
       counts,
       paidTotal,
@@ -133,6 +148,7 @@ export async function getOverview() {
       lowStock: (lowStock ?? []) as ProductRow[],
       newMessages: newMessages ?? 0,
       publishedProducts: publishedProducts ?? 0,
+      needsReview: needsReview ?? 0,
     }
   } catch {
     return empty
@@ -143,6 +159,7 @@ export async function listOrders(params: {
   q?: string
   status?: string
   payment?: string
+  review?: string
   page?: number
 }): Promise<Page<OrderRow>> {
   const page = Math.max(1, params.page ?? 1)
@@ -164,12 +181,18 @@ export async function listOrders(params: {
     if (params.payment && (PAYMENT_STATUSES as readonly string[]).includes(params.payment)) {
       query = query.eq('payment_status', params.payment)
     }
+    const conditions: string[] = []
     const term = params.q ? like(params.q) : ''
     if (term) {
-      query = query.or(
+      conditions.push(
         `order_number.ilike.%${term}%,customer_name.ilike.%${term}%,customer_phone.ilike.%${term}%,customer_email.ilike.%${term}%`,
       )
     }
+    if (params.review && (ORDER_REVIEW_FILTERS as readonly string[]).includes(params.review)) {
+      conditions.push(REVIEW_NOTE_FILTER)
+    }
+    // One `or` for both filters: a second `or` parameter would replace the first.
+    if (conditions.length > 0) query = query.or(conditions.join(','))
 
     const from = (page - 1) * PAGE_SIZE
     const { data, count } = await query.range(from, from + PAGE_SIZE - 1)

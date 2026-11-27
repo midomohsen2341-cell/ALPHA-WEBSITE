@@ -8,7 +8,7 @@ import { can, getAdminAccess } from '@/lib/admin/auth'
 import { listOrders, ORDER_STATUSES, PAYMENT_STATUSES } from '@/lib/admin/queries'
 import { formatPrice } from '@/lib/catalog'
 
-type Search = { q?: string; status?: string; payment?: string; page?: string }
+type Search = { q?: string; status?: string; payment?: string; review?: string; page?: string }
 
 export default async function AdminOrdersPage({
   params,
@@ -34,6 +34,7 @@ export default async function AdminOrdersPage({
     q: sp.q,
     status: sp.status,
     payment: sp.payment,
+    review: sp.review,
     page: Number.isFinite(page) ? page : 1,
   })
 
@@ -50,7 +51,7 @@ export default async function AdminOrdersPage({
         </div>
         <a
           href={`/api/admin/export/orders?${new URLSearchParams(
-            Object.entries({ q: sp.q, status: sp.status, payment: sp.payment }).filter(
+            Object.entries({ q: sp.q, status: sp.status, payment: sp.payment, review: sp.review }).filter(
               (entry): entry is [string, string] => Boolean(entry[1]),
             ),
           ).toString()}`}
@@ -103,6 +104,17 @@ export default async function AdminOrdersPage({
                 {paymentLabel(status)}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-ink-soft">
+          {t('orders.review')}
+          <select
+            name="review"
+            defaultValue={sp.review ?? ''}
+            className="rounded-full border border-line bg-surface px-3 py-2 text-sm text-ink"
+          >
+            <option value="">{t('common.all')}</option>
+            <option value="needs_review">{t('orders.needsReview')}</option>
           </select>
         </label>
         <button
@@ -177,7 +189,7 @@ export default async function AdminOrdersPage({
         pages={data.pages}
         total={data.total}
         basePath="/admin/orders"
-        query={{ q: sp.q, status: sp.status, payment: sp.payment }}
+        query={{ q: sp.q, status: sp.status, payment: sp.payment, review: sp.review }}
         labels={{
           prev: t('pagination.prev'),
           next: t('pagination.next'),

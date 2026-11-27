@@ -766,7 +766,9 @@
       "newMessages": "رسائل جديدة",
       "publishedProducts": "منتجات منشورة",
       "noOrders": "لا توجد طلبات بعد.",
-      "viewAll": "عرض الكل"
+      "viewAll": "عرض الكل",
+      "needsReview": "طلبات تحتاج مراجعة يدوية",
+      "needsReviewNote": "الطلبات التي تحمل ملاحظاتها علامة manual_review: أو stock_commit_failed. عدّاد للقراءة فقط، وإشعار الدفع هو من يكتب هذه الملاحظات."
     },
     "orders": {
       "title": "الطلبات",
@@ -795,7 +797,9 @@
       "contact": "بيانات التواصل",
       "noHistory": "لا يوجد سجل تغييرات.",
       "by": "بواسطة",
-      "paymentCode": "طريقة الدفع"
+      "paymentCode": "طريقة الدفع",
+      "review": "المراجعة",
+      "needsReview": "تحتاج مراجعة يدوية"
     },
     "products": {
       "title": "المنتجات",
