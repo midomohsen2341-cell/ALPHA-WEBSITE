@@ -17,13 +17,13 @@ only the order and the payload.
 | 2 | `02_01-backup.sql` | `01-backup.sql` | **WRITES** | 8 × `MATCH`. Fails loudly if a same-date `backup.*` table exists |
 | 3 | `03_02-verify-backup.sql` | `02-verify-backup.sql` | READ | 8 rows, `rows_now = rows_backup` (no status column — judge by eye) |
 | 4 | `04_04-verify-before-opening-balance.sql` | `04-verify-before-opening-balance.sql` | READ | **STOP by design** — rows 3, 4 (the opening balance already ran) |
-| 5 | `05_05-verify-after-migration-1.sql` | `05-verify-after-migration-1.sql` | READ | rows 1–21 PASS; **row 22 FAIL by design** (asserts an empty ledger) |
+| 5 | `05_05-verify-after-migration-1.sql` | `05-verify-after-migration-1.sql` | READ | rows 1–21 PASS; **row 22 FAIL by design** (asserts an empty ledger); rows 23–24 PASS **only after migration 7** |
 | 6 | `06_06-verify-after-migration-2.sql` | `06-verify-after-migration-2.sql` | READ | **rows 1, 3, 7 FAIL by design** (staging products were created after migration 2); rows 2, 4, 5 PASS; 8–9 INFO |
 | 7 | `07_07-verify-after-migration-3.sql` | `07-verify-after-migration-3.sql` | READ | rows 1–9 PASS, 10 INFO |
 | 8 | `08_08-verify-after-migration-5.sql` | `08-verify-after-migration-5.sql` | READ | rows 1–6 PASS, 7–8 INFO |
 | 9 | `09_09-grants-matrix.sql` | `09-grants-matrix.sql` | READ | 144 rows, no `n/a` for an object that exists |
 | 10 | `10_10-verify-cron.sql` | `10-verify-cron.sql` | READ | **outcome C** — rows 1–4 PASS, row 7 `0` (the job was hand-scheduled on staging) |
-| 11 | `11_20-reconcile-prod.sql` | `20-reconcile-prod.sql` | READ | no `DRIFT` rows, last row `TOTAL … PASS` |
+| 11 | `11_20-reconcile-prod.sql` | `20-reconcile-prod.sql` | READ | `GRANTS commit_order_stock` PASS, no `DRIFT` rows, last row `TOTAL … PASS` |
 | 12 | `12_30-monitor-24h.sql` | `30-monitor-24h.sql` | READ | every threshold row in range |
 | 13 | `13_31-monitor-orders.sql` | `31-monitor-orders.sql` | READ | each order matches one shape from its header |
 

@@ -1,8 +1,14 @@
--- EXPECTED ON STAGING: PASS rows 1-21, FAIL by design on row 22 — READ ONLY — order 5/13
+-- EXPECTED ON STAGING: PASS rows 1-21, FAIL by design on row 22 (asserts an empty ledger), rows 23-24 PASS only after migration 7 — READ ONLY — order 5/13
 -- READ-ONLY. Verify 20261120000001_inventory_core.sql after applying it.
 --
 -- One statement, because the SQL Editor only shows the last result.
 -- Every gate row must say PASS before moving to migration 2.
+--
+-- Rows 23–24 are not migration 1's: they assert the grant lock on the legacy
+-- `commit_order_stock` (20261127000007_lock_commit_order_stock.sql), which is
+-- applied before this script. Before that lock they FAIL, because Supabase's
+-- default privileges leave the SECURITY DEFINER RPC executable by `anon` and
+-- `authenticated`; that FAIL is the finding, not a broken script.
 
 select n, check_name, expected, actual,
        case when expected = actual then 'PASS'
@@ -121,6 +127,14 @@ from (
 
   (22, 'stock_movements rows',
        '0',
-       (select count(*)::text from public.stock_movements))
+       (select count(*)::text from public.stock_movements)),
+
+  (23, 'anon CANNOT execute commit_order_stock (migration 7)',
+       'false',
+       has_function_privilege('anon', 'public.commit_order_stock(uuid)', 'EXECUTE')::text),
+
+  (24, 'authenticated CANNOT execute commit_order_stock (migration 7)',
+       'false',
+       has_function_privilege('authenticated', 'public.commit_order_stock(uuid)', 'EXECUTE')::text)
 ) as t(n, check_name, expected, actual)
 order by n;

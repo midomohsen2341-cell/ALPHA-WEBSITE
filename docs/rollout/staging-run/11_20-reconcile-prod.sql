@@ -1,4 +1,4 @@
--- EXPECTED ON STAGING: PASS (no DRIFT rows, TOTAL ... PASS) — READ ONLY — order 11/13
+-- EXPECTED ON STAGING: PASS (GRANTS row PASS, no DRIFT rows, TOTAL ... PASS) — READ ONLY — order 11/13
 -- READ-ONLY. Production reconcile: products.stock (cache) vs the ledger.
 --
 -- scripts/inventory-reconcile.mjs is staging-only by design (it reads
@@ -10,9 +10,16 @@
 -- It only reports. A repair is an `adjustment` movement with a reason made by
 -- an admin from /admin/inventory — never an edit of products.stock.
 --
--- PASS = the last row says PASS and no DRIFT rows above it.
+-- PASS = no DRIFT rows, the GRANTS row says PASS, and the TOTAL row says PASS.
 -- Deviation of one unit on a product with a live hold is expected between the
 -- reserve and the confirm; run this when the shop is quiet.
+--
+-- The GRANTS row is the one non-data check here: the legacy RPC
+-- `commit_order_stock(uuid)` must not be executable by `anon` or
+-- `authenticated` (20261127000007_lock_commit_order_stock.sql). Without it a
+-- browser holding the public anon key can move `products.stock` directly, which
+-- makes a clean cache-vs-ledger reconcile meaningless. It reports INFO when the
+-- function does not exist, so this file still runs on a pre-0003 database.
 
 with lvl as (
   select product_id,
@@ -33,6 +40,20 @@ cmp as (
     left join lvl l on l.product_id = p.id
 )
 select * from (
+  select 0 as sort,
+         'GRANTS commit_order_stock (anon / authenticated / service_role)' as slug,
+         null::numeric as cache,
+         null::numeric as on_hand,
+         null::numeric as reserved,
+         null::numeric as expected_cache,
+         null::numeric as warehouse_rows,
+         case when to_regprocedure('public.commit_order_stock(uuid)') is null then 'INFO'
+              when not has_function_privilege('anon', 'public.commit_order_stock(uuid)', 'EXECUTE')
+               and not has_function_privilege('authenticated', 'public.commit_order_stock(uuid)', 'EXECUTE')
+               and has_function_privilege('service_role', 'public.commit_order_stock(uuid)', 'EXECUTE')
+              then 'PASS'
+              else 'FAIL' end as status
+  union all
   select 1 as sort,
          slug,
          cache,
