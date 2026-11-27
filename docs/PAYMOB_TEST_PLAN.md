@@ -14,27 +14,29 @@ Legend: **READ-ONLY** = SELECTs only. No statement below writes anything.
 | Where | Behaviour |
 | --- | --- |
 | `src/lib/payments/paymob.ts:22-88` | `createIntent`: `/auth/tokens` → `/ecommerce/orders` (`merchant_order_id` = our order number) → `/acceptance/payment_keys` → iframe URL. Billing fields are placeholders (`NA`) except name, email, phone. |
-| `src/lib/payments/paymob.ts:88-111` | `verifyPaymobHmac`: SHA-512, hex, `PAYMOB_HMAC_SECRET`, 20 fields in Paymob's documented order (`:92-95`), booleans as `"true"/"false"`, missing ⇒ `""`. `timingSafeEqual` at `:108`, length mismatch caught ⇒ `false`. |
-| `src/app/api/payments/paymob/webhook/route.ts:14` | HMAC read from header `hmac`, then `body.hmac`, then the `?hmac=` query parameter. |
-| `:18` | Invalid HMAC ⇒ **401**; nothing is written. |
-| `:26-44` | `event_key = transaction:<id>:<success|failed>` inserted into `payment_events` (unique `provider,event_key`); a duplicate returns `{ok:true,duplicate:true}` with **no** further writes. |
-| `:62-113` | Success: commit stock (ledger RPC or legacy `commit_order_stock`), set `payment_status='paid'`, `paymob_transaction_id`, `status='confirmed'` when it was `pending`, append history, send email. |
-| `:93-105` | `late_confirm` (payment after the hold was released): stock sold, `notes='stock_confirmed_late:reservation_already_released'`. |
-| `:117-121` | Failure: release the hold (ledger on) and set `payment_status='failed'` only where it is still `pending`. |
-| `route.ts` last export | `GET` returns `{ok:true}` and does nothing — there is **no** response-callback handler. |
+| `src/lib/payments/paymob.ts` | `paymobHmacFields` / `paymobHmacInput` / `verifyPaymobHmac`: SHA-512, hex, `PAYMOB_HMAC_SECRET`, 20 fields in Paymob's documented order, booleans as `"true"/"false"`, missing ⇒ `""`. `paymob.test.ts` pins the input string to Paymob's published sample. |
+| `src/app/api/payments/paymob/webhook/route.ts` | Thin adapter: reads `hmac` from the `hmac` header, then `body.hmac`, then the `?hmac=` query parameter, and persists through a small Supabase-backed port. `GET` returns `{ok:true}` and does nothing — there is **no** response-callback handler. |
+| `src/lib/payments/paymob-webhook.ts` | The decision logic, unit-tested with an in-memory port: HMAC check (**401**, nothing written), idempotency, order resolution, amount and currency comparison, refund/void/capture/authorization/pending handling. |
+| `event_key` | `transaction:<id>:<outcome>`, outcome ∈ `success, failed, refunded, voided, capture, authorization, pending`, inserted into `payment_events` (unique `provider,event_key`); a duplicate returns `{ok:true,duplicate:true}` with **no** further writes. |
+| Success | Order reference must resolve to **exactly one** order, and `amount_cents` / `currency` must equal `orders.total` (parsed to integer cents, no float maths) / `orders.currency`. Then: commit stock (ledger RPC or legacy `commit_order_stock`), set `payment_status='paid'`, `paymob_transaction_id`, `status='confirmed'` when it was `pending`, append history, send email. |
+| Amount or currency mismatch | **Not** confirmed, not marked paid, no stock movement: the event is stored and the order gets `notes='manual_review:amount_mismatch …'` or `manual_review:currency_mismatch …` plus a history row; the response is still **200** so Paymob stops retrying. |
+| Refund / void / capture / authorization / pending | Never the paid branch, never a stock movement (a Paymob refund does not return units — only the admin refund action does, with a reason): event stored, order flagged `manual_review:paymob_refund|paymob_void|paymob_capture|paymob_authorization|paymob_pending`, **200**. |
+| `late_confirm` | Payment after the hold was released: stock sold, `notes='stock_confirmed_late:reservation_already_released'`. |
+| Failure (`success:false`) | Release the hold (ledger on) and set `payment_status='failed'` only where it is still `pending`. |
+| `payment_events.payload` | Allowlist only: transaction id, order id/merchant reference, amount, currency, success/pending/refunded/voided/capture/auth flags, refunded/captured amounts, timestamps, integration id, card type/brand. **No** customer name, phone or email, **no** masked PAN, **no** billing/shipping block, **no** payment-key claims. |
 
 Consequences worth knowing before testing:
 
 1. **No return/redirect URL is sent by the app.** Where the customer's browser
    lands after the iframe is whatever the integration/iframe is configured with
    in the Paymob dashboard.
-2. **The paid amount is not compared to the order.** `amount_cents` is in the
-   HMAC but the handler never checks it against `orders.total`. A signed
-   callback for a different amount would still mark the order paid. (HMAC does
-   prevent an attacker from forging one.)
-3. **Refunds are not modelled.** A Paymob-side refund arrives as a new
-   transaction; the handler treats `success` as "paid" and has no refund branch.
-   Stock only returns through the admin refund action.
+2. **An ambiguous order reference is not resolved by guessing.** If the two
+   references in one callback point at different orders, every candidate is
+   flagged `manual_review:ambiguous_order_ref` and nothing is confirmed.
+3. **A refund only ever flags.** Whether a refund happened at the Paymob
+   dashboard or through their API, the parent transaction is re-delivered with
+   `is_refunded: true`; the handler records `transaction:<id>:refunded` and asks
+   a human to refund through `/admin/orders` (which writes `sale_return`).
 
 ## 2. HMAC status — verified against Paymob's own worked example
 
@@ -43,7 +45,9 @@ Paymob documents the transaction-callback HMAC at
 SHA-512, the secret from the dashboard, values concatenated in a **fixed**
 20-field order, delivered as the `hmac` query parameter, hex-encoded.
 
-Our field list matches that order exactly (`paymob.ts:92-95`):
+Our field list matches that order exactly (`paymobHmacFields` in
+`src/lib/payments/paymob.ts`), and `src/lib/payments/paymob.test.ts` pins the
+input string to the sample below so any reorder fails the suite:
 
 `amount_cents, created_at, currency, error_occured, has_parent_transaction, id, integration_id, is_3d_secure, is_auth, is_capture, is_refunded, is_standalone_payment, is_voided, order.id, owner, pending, source_data.pan, source_data.sub_type, source_data.type, success`
 
@@ -165,8 +169,21 @@ order's `order_number` (`AEG-YYYYMMDD-XXXXXX`).
 | 2 | **Declined** — bank refuses | `payment_status='failed'`, status unchanged (`pending`), `paymob_transaction_id=<tx>` | `reserve` then `release`; `reserved` back to 0 | one row `transaction:<tx>:failed` |
 | 3 | **Duplicate delivery** — replay the same callback | unchanged | unchanged (no second `sale`) | still **one** row; response `{ok:true,duplicate:true}` |
 | 4 | **Refund from the admin** (reason filled) | `status='refunded'`, `payment_status` unchanged by the app | one `sale_return`; `on_hand` and cache back to pre-order | unchanged |
-| 5 | **Refund at Paymob only** | **nothing changes** in our DB | **no movement** | a new row for the refund transaction if Paymob calls back (the handler has no refund branch) |
+| 5 | **Refund at Paymob only** (dashboard or API) | `payment_status` unchanged, `notes='manual_review:paymob_refund refunded_amount_cents=… tx=…'`, one history row | **no movement** (only the admin refund returns units) | one row `transaction:<tx>:refunded`; response `{ok:true,manual_review:'refunded'}` |
 | 6 | **Late payment after hold expiry** — checkout, wait >30 min so pg_cron releases the hold, then pay | `payment_status='paid'`, `notes='stock_confirmed_late:reservation_already_released'`, `status='confirmed'` | `reserve` → `release` (cron) → `sale`; `late_confirm` in the RPC result, logged as a warning | one row `...:success` |
+| 7 | **Amount mismatch** — re-deliver a signed callback whose `amount_cents` is not `round(orders.total*100)` | **not** confirmed: `payment_status` unchanged, `notes='manual_review:amount_mismatch callback_cents=… order_cents=… tx=…'` | unchanged | one row `transaction:<tx>:success`; response **200** with `manual_review:'amount_mismatch'` |
+| 8 | **Currency mismatch** — signed callback with a different `currency` | **not** confirmed: `payment_status` unchanged, `notes='manual_review:currency_mismatch …'` | unchanged | one row; response **200** with `manual_review:'currency_mismatch'` |
+| 9 | **Void callback** — void the transaction at Paymob | `payment_status` unchanged, `notes='manual_review:paymob_void tx=…'` | **no movement** | one row `transaction:<tx>:voided` |
+| 10 | **Successful-but-pending callback** — `success:true` with `pending:true` | **not** confirmed, `notes='manual_review:paymob_pending tx=…'` | unchanged | one row `transaction:<tx>:pending` |
+
+Scenarios 7–10 need a signed callback with altered or refund/void fields. Paymob
+publishes a **Webhook Testing Tool**
+(<https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/webhook-testing-tool>)
+for exactly this; if the staging host only accepts signed traffic, the same
+bodies can be replayed from a script that holds the test HMAC secret — never the
+live one. Scenario 9 needs a real void (auth/capture transaction) at Paymob; it
+cannot be forged by editing a payment callback, because `is_voided` is inside
+the HMAC.
 
 For scenario 6, stretch the wait instead of calling the RPC by hand: the point
 is the scheduled sweep, and `docs/rollout/10-verify-cron.sql` shows whether it
@@ -219,11 +236,19 @@ select p.slug, l.on_hand, l.reserved, p.stock,
 ```
 
 ```sql
--- READ-ONLY. Did the amount Paymob signed match what we charged?
--- (The handler does NOT enforce this — check it by eye for now.)
-select o.order_number, round(o.total * 100) as expected_amount_cents
+-- READ-ONLY. Expected cents for the amount check the handler now enforces.
+select o.order_number, round(o.total * 100) as expected_amount_cents, o.currency
   from public.orders o
  where o.order_number = 'AEG-…';
+```
+
+```sql
+-- READ-ONLY. Stored callback payloads: confirm no PII is kept
+-- (no name, phone, email, pan, billing_data, shipping_data, payment_key_claims).
+select e.event_key, e.payload
+  from public.payment_events e
+ where e.order_id = (select id from public.orders where order_number = 'AEG-…')
+ order by e.processed_at;
 ```
 
 ## 7. Published test credentials
@@ -256,8 +281,12 @@ assume an arbitrary number declines.
 - Whether the staging deployment can receive POSTs at all (Deployment
   Protection, firewall) is untested.
 - Refund behaviour at Paymob and whether their account sends a callback for
-  refunds is unverified.
-- `payment_events.payload` stores the callback body, which includes
-  `source_data.pan` — a **masked** PAN (last digits) per Paymob's payload, plus
-  customer name/phone. Confirm that is acceptable under your data policy before
-  keeping payloads in staging.
+  refunds is unverified (their docs say it does: the parent transaction is
+  re-delivered with `is_refunded: true`).
+- The amount and currency checks, the refund/void/capture branches and the
+  payload allowlist are covered by unit tests against Paymob's published sample
+  (`src/lib/payments/paymob-webhook.test.ts`); no real delivery has exercised
+  them yet.
+- `payment_events.payload` now stores an allowlist only. Rows written **before**
+  this change still hold the old body, including the masked PAN and customer
+  name/phone; they are short-lived audit data, not a migration target here.

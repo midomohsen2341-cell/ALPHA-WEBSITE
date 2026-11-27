@@ -301,8 +301,14 @@ authenticator". Read it before the rollout, not during one.
    `sale_return` row of the same quantity, `on_hand` and `products.stock` back to
    the pre-order value. A refund without a reason is refused.
    If the refund is processed only at Paymob and not in the admin, **no stock
-   movement is written** — the return is manual by design. Record which one you
-   did.
+   movement is written** — the return is manual by design. The callback now
+   stores `transaction:<tx>:refunded` and flags the order
+   `manual_review:paymob_refund`, it does not confirm anything. Record which one
+   you did.
+   Negative check, same order: re-deliver a signed callback with an altered
+   `amount_cents` (and, separately, `currency`). Expected: no confirm, no stock
+   movement, `payment_status` unchanged, `notes='manual_review:amount_mismatch …'`
+   or `manual_review:currency_mismatch …`, HTTP 200.
 4. Smoke test C — **abandoned online payment**: start a card checkout, do not
    pay. Expected `reserve` only, `reserved` +1, `products.stock` −1. Run
    wait for the pg_cron job from §4 step 5 — it runs every 5 minutes, so the
@@ -381,7 +387,8 @@ Fastest and always first: **flag off + redeploy**.
 | Reconcile | `20` `TOTAL … PASS` | stop; no deploy |
 | Staff admin + TOTP | §6.0 done: one admin enrolled and inside `/admin`, a second admin enrolled the same day, break-glass path read | no backoffice in production; do not enable the flag or onboard staff until it passes |
 | Staging dry run | `docs/rollout/STAGING_DRY_RUN_RESULTS.md` filled in, `00` and `04` failing as designed, all others PASS | re-run on staging before production |
-| Paymob test-mode callback | `docs/PAYMOB_TEST_PLAN.md` §6 scenarios 1, 2, 3 and 6 recorded on staging: signed callback accepted, bad HMAC 401, duplicate absorbed, late payment sold | keep the flag at 0; do not go live on Paymob |
+| Paymob test-mode callback | `docs/PAYMOB_TEST_PLAN.md` §6 scenarios 1, 2, 3 and 6–10 recorded on staging: signed callback accepted, bad HMAC 401, duplicate absorbed, late payment sold, and an amount mismatch, a currency mismatch, a void and a pending success each **not** confirmed but flagged `manual_review:` | keep the flag at 0; do not go live on Paymob |
+| Paymob refund callback | scenario 5: a refund at Paymob only leaves `payment_status` and stock untouched and writes `notes='manual_review:paymob_refund …'`; the return is then done in `/admin/orders` with a reason | keep the flag at 0 |
 | Paymob live test | one real payment + refund observed with the expected movements | keep the flag at 0 |
 | Shipping decision | an option (A, B or C) recorded in `docs/SHIPPING_DECISION.md`; migration 4 applied only under A/B, never under C | decide before the window; never apply 4 unannounced |
 | Cron sweep | `10-verify-cron.sql` returns PASS for existence, `active`, schedule and 0 failed runs | apply migration 6; keep the flag at 0 until the job exists |
@@ -407,7 +414,11 @@ Fastest and always first: **flag off + redeploy**.
   start and end of the window.
 
 Escalation: any `manual_review` or `stock_confirmed_late` order means money
-arrived without a hold. The sale is already honoured (or deliberately refused
+arrived without a hold. A `manual_review:` note can also mean a Paymob callback
+was **refused**: `paymob_refund`, `paymob_void`, `paymob_capture`,
+`paymob_authorization`, `paymob_pending`, `amount_mismatch`,
+`currency_mismatch` or `ambiguous_order_ref`. Those orders are not paid and not
+shipped until a human compares the callback with the order. The sale is already honoured (or deliberately refused
 with `insufficient_stock` and **no** movement); decide manually whether to
 source the units, refund, or add a `purchase_receipt`/`adjustment`. Any drift in
 `20` is fixed with an `adjustment` + reason, never with an edit.
@@ -483,12 +494,17 @@ calls the RPC itself, so it does not prove the schedule.
 8. **Timing.** The backup suffix is `20261125`. If the rollout happens on another
    day, change the suffix in `01`, `02` and `03` (and every `bak_20261125_*`
    reference) before running anything.
-9. **Paymob HMAC.** The 20-field order, the SHA-512 hex digest and the
-   boolean/nesting handling in `src/lib/payments/paymob.ts:88-111` were checked
-   against Paymob's published worked example and reproduce its concatenated
-   string byte for byte (`docs/PAYMOB_TEST_PLAN.md` §2). What is **not** verified:
-   a real delivery with a real secret, and the handler's silence on a paid amount
-   that differs from the order total.
+9. **Paymob HMAC and callback handling.** The 20-field order, the SHA-512 hex
+   digest and the boolean/nesting handling in `src/lib/payments/paymob.ts` were
+   checked against Paymob's published worked example and reproduce its
+   concatenated string byte for byte; `paymob.test.ts` now pins that string
+   (`docs/PAYMOB_TEST_PLAN.md` §2). Amount/currency mismatch, refund, void,
+   capture, pending, ambiguous order references, duplicate delivery and late
+   confirmation are covered by `src/lib/payments/paymob-webhook.test.ts` against
+   an in-memory port. What is **not** verified: a real delivery with a real
+   secret, whether the owner's account sends a callback for refunds, and the
+   partial-refund case (a second partial refund re-delivers the same parent
+   transaction, so it collapses into the one `refunded` review row).
 10. **Shipping prices after migration 4.** The seeded rates become live the moment
     the migration commits. Whether they cover real courier costs is unknown from
     the repository; `docs/SHIPPING_DECISION.md` §2 and §7 cover that, including the
