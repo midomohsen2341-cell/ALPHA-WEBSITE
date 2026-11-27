@@ -5,6 +5,24 @@
 -- INVENTORY_LEDGER flag is turned on in production). Once movements are real,
 -- rolling back loses history: restore from a branch/backup instead.
 --
+-- ⚠️ GRANTS AFTER A ROLLBACK. This file does not touch
+-- `commit_order_stock(uuid)` or `increment_download_count(uuid)` (neither does
+-- migration 1), so a plain ledger rollback leaves migration 7's and 8's locks in
+-- place. What does undo them is any path that *recreates* those functions —
+-- re-running `20260501000003_phase3_commerce.sql` or
+-- `20260501000008_download_counters.sql`, restoring a backup taken before
+-- 2026-11-27, or a schema restore — because a newly created function in
+-- `public` gets Supabase's default EXECUTE grants for `anon` and
+-- `authenticated` again (and `20260501000008` also grants them explicitly).
+--
+-- After ANY rollback or restore, check the grants before trusting the database:
+-- rows 23–26 of docs/rollout/05-verify-after-migration-1.sql FAIL,
+-- docs/rollout/09-grants-matrix.sql reads true for anon/authenticated, and the
+-- GRANTS row of docs/rollout/20-reconcile-prod.sql FAILs. Re-apply
+-- `20261127000007_lock_commit_order_stock.sql` and
+-- `20261127000008_lock_increment_download_count.sql` in that case. Without them
+-- the public anon key can move `products.stock` outside the ledger.
+--
 -- Drop the functions first so nothing can call them mid-rollback.
 
 begin;

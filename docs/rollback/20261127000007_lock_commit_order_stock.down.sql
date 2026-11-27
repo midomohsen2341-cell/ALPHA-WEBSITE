@@ -1,5 +1,14 @@
 -- Rollback for 20261127000007_lock_commit_order_stock.sql
 --
+-- ⛔ NEVER RUN ON PRODUCTION. There is no production caller that needs this
+-- grant: the only callers of `commit_order_stock` are server-side service-role
+-- code (`src/lib/commerce/actions.ts`, the Paymob webhook route) and the staging
+-- scripts. Running it there would hand every holder of the public anon key the
+-- ability to decrement `products.stock` for any order, outside the ledger and
+-- without a payment — the exact defect migration 7 was written to close. If a
+-- production caller reports "permission denied for function", fix the caller
+-- (use the service-role client); do not run this file.
+--
 -- Restores the privilege state that existed before the lock: EXECUTE for
 -- `anon` and `authenticated`, which is what Supabase's default privileges grant
 -- on a function created in `public`. `service_role` keeps its grant.
