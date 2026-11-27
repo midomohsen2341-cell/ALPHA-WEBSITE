@@ -10,7 +10,11 @@ import { verifyPaymobHmac } from './paymob'
  *   is_refunded  the transaction has been refunded (a refund also re-delivers the
  *                parent transaction with is_refunded: true)
  *   is_voided    the transaction has been voided
- *   is_capture / is_captured  a capture of a prior authorization
+ *   is_capture / is_captured  a capture of a prior authorization. Both are kept
+ *                because Paymob documents both: `is_capture` is in the HMAC
+ *                field list, and `is_captured` is listed under "Main keys to
+ *                observe" (with `captured_amount`) on
+ *                https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/transaction-callbacks
  *   is_auth      an authorization only (funds held, not taken)
  *   pending      not settled yet
  */
