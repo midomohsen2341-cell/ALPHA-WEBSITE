@@ -33,9 +33,18 @@ key off it.
 - Supabase Dashboard → the **staging** project (check the project ref against
   `STAGING_SUPABASE_URL` in `.env.staging.local`). If the ref does not match,
   stop — it is the wrong project.
-- The staging database must already have the base migrations applied
-  (`20260501000000_initial_schema.sql` at minimum, which creates
-  `public.profiles` and its trigger). This file does not apply migrations.
+- The staging database must already have **every** file in
+  `supabase/migrations/` applied, in filename order (e.g. `supabase db push`
+  against the staging project). This file does not apply migrations. The pieces
+  the test pass needs are spread across them: `public.profiles` and
+  `on_auth_user_created` from `20260501000000_initial_schema.sql`,
+  `public.is_staff()` from `20260501000001_rls_policies.sql`,
+  `public.check_rate_limit()` from `20260501000004_phase_a.sql` (the MFA rate
+  limits in §3), the audit log and staff insert policies from
+  `20260501000006_admin_dashboard.sql`, and the ledger RPCs from the
+  `2026112*` files. A database with only the initial schema still signs in, but
+  the dashboard sections fail and the limiter quietly falls back to per-process
+  memory.
 - You need the anon key and the service-role key **of staging** later, for the
   app. Keys are read from `.env.staging.local` / `.env.development.local`; they
   are never pasted into the SQL editor, this file, a commit, or a chat.
@@ -88,9 +97,12 @@ on conflict (id) do update
   with the next block before moving on.
 - `public.profiles` has no email column; the link is `profiles.id =
   auth.users.id`. The `profiles_insert_service_or_self` policy only lets a
-  signed-in user insert **their own** row, and `handle_new_user` creates it as
-  `customer`, so this promotion has to come from the SQL Editor (as
-  `postgres`) — an admin session through PostgREST is not needed and not used.
+  signed-in user insert **their own** row, and since
+  `20260501000006_admin_dashboard.sql` only with `role = 'customer'`
+  (`profiles_update_own` likewise refuses a role change unless a caller is
+  already an admin); `handle_new_user` creates the row as `customer` too. So
+  this promotion has to come from the SQL Editor (as `postgres`, which runs
+  outside RLS) — an admin session through PostgREST is not needed and not used.
 
 Verification — **READ-ONLY**:
 
@@ -156,9 +168,17 @@ Details worth knowing while testing:
 - **Rate limits.** A code attempt counts against `5 per 10 minutes per user`
   and `10 per 10 minutes per IP`, using the same `check_rate_limit` RPC as the
   order and login limits. Enrollment itself is capped at `5 per 15 minutes`.
-- **One generic message.** A wrong code, a factor that disappeared and a broken
-  session all render the same "that code was not accepted" text; nothing on the
-  screen reveals whether a user, a factor or a secret exists.
+  The limits are only shared when that RPC is reachable: it is called with the
+  service-role key, and if the key or migration `...0004` is missing,
+  `src/lib/rate-limit.ts` logs the error, falls back to a per-process
+  in-memory counter and the numbers reset whenever the server restarts.
+- **Nothing to learn from a failure.** A wrong code answers "that code was not
+  accepted"; a session with no factor left answers "that setup is no longer
+  valid. Start again."; an unreadable session or factor list answers "the code
+  could not be checked". None of the three says whether an account, a factor or
+  a secret exists, and the challenge id never leaves the server. A caller who is
+  not admitted at all (customer, anonymous, already `aal2`) gets "this account
+  cannot use this screen" instead.
 - **Several devices work.** Every factor has its own secret, so the action
   challenges each enrolled factor in turn: a code from the phone, the backup
   device or the password manager's TOTP entry is accepted, and a wrong code is
@@ -219,7 +239,17 @@ machine holds the **production** project, so put the staging values in
 `.env.local`). Production builds do not read it.
 
 `.env.development.local` — the three Supabase values are the staging ones from
-`.env.staging.local`; do not retype them, copy them across:
+`.env.staging.local`; do not retype them, copy the values across. The names
+differ, so map them:
+
+| `.env.staging.local` name | `.env.development.local` name |
+| --- | --- |
+| `STAGING_SUPABASE_URL` | `NEXT_PUBLIC_SUPABASE_URL` |
+| `STAGING_SUPABASE_ANON_KEY` | `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
+| `STAGING_SUPABASE_SERVICE_ROLE_KEY` | `SUPABASE_SERVICE_ROLE_KEY` |
+
+(`.env.staging.local` also holds `STAGING_TEST_PRODUCT_ID`, which only
+`scripts/staging-e2e.mjs` uses. Next does not need it.)
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://<staging-project-ref>.supabase.co
