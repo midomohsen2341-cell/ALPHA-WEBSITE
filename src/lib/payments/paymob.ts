@@ -84,16 +84,22 @@ export const paymobGateway: PaymentGateway = {
   },
 }
 
-/** Verify Paymob transaction callback/webhook HMAC (transaction object). */
-export function verifyPaymobHmac(obj: Record<string, unknown>, receivedHmac: string): boolean {
-  const secret = env('PAYMOB_HMAC_SECRET')
-  if (!secret || !receivedHmac) return false
-  // Lexicographical order per Paymob docs for transaction callback
-  const fields = [
-    'amount_cents','created_at','currency','error_occured','has_parent_transaction','id',
-    'integration_id','is_3d_secure','is_auth','is_capture','is_refunded','is_standalone_payment',
-    'is_voided','order.id','owner','pending','source_data.pan','source_data.sub_type','source_data.type','success',
-  ]
+/**
+ * The 20 callback fields, in Paymob's documented HMAC order. Do not reorder:
+ * https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac/hmac-transaction-callback
+ */
+export const paymobHmacFields = [
+  'amount_cents','created_at','currency','error_occured','has_parent_transaction','id',
+  'integration_id','is_3d_secure','is_auth','is_capture','is_refunded','is_standalone_payment',
+  'is_voided','order.id','owner','pending','source_data.pan','source_data.sub_type','source_data.type','success',
+] as const
+
+/**
+ * The exact string Paymob signs: the field values concatenated in the order
+ * above, booleans lowercased, missing values as the empty string.
+ * Pinned to Paymob's published sample in paymob.test.ts.
+ */
+export function paymobHmacInput(obj: Record<string, unknown>): string {
   const get = (path: string) => {
     const parts = path.split('.')
     let cur: unknown = obj
@@ -102,8 +108,14 @@ export function verifyPaymobHmac(obj: Record<string, unknown>, receivedHmac: str
     if (cur === false) return 'false'
     return cur == null ? '' : String(cur)
   }
-  const concatenated = fields.map(get).join('')
-  const calc = crypto.createHmac('sha512', secret).update(concatenated).digest('hex')
+  return paymobHmacFields.map(get).join('')
+}
+
+/** Verify Paymob transaction callback/webhook HMAC (transaction object). */
+export function verifyPaymobHmac(obj: Record<string, unknown>, receivedHmac: string): boolean {
+  const secret = env('PAYMOB_HMAC_SECRET')
+  if (!secret || !receivedHmac) return false
+  const calc = crypto.createHmac('sha512', secret).update(paymobHmacInput(obj)).digest('hex')
   try {
     return crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(receivedHmac))
   } catch {
