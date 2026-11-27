@@ -432,8 +432,8 @@ the author of this package; the files are structurally checked only (balanced
 quotes/parentheses, one statement per verification file). Run every script on the **staging** project first, one SQL Editor run each, in this order.
 Record each run in `docs/rollout/STAGING_DRY_RUN_RESULTS.md` (it lists the
 expected result per file) and return the sheet before touching production. Staging
-already has migrations 1–3 applied, which is exactly why `00` and `04` must fail
-there — those two files describe a database *before* the ledger exists.
+already has migrations 1–3 and 5 applied, which is exactly why `00` and `04` must
+fail there — those two files describe a database *before* the ledger exists.
 
 | # | Script | Expected on staging |
 | --- | --- | --- |
@@ -441,9 +441,9 @@ there — those two files describe a database *before* the ledger exists.
 | 2 | `02-verify-backup.sql` | every count `MATCH`, every comparison `PASS` |
 | 3 | `00-verify-before-any.sql` | **EXPECTED TO FAIL** — `warehouses`, `stock_levels`, `stock_movements` and the ledger functions already exist on staging, so the "object absent" rows fail. Only the grant rows and the shipping-rate `INFO` rows mean anything here |
 | 4 | `04-verify-before-opening-balance.sql` | **EXPECTED TO FAIL** — the opening balance was already applied, so the "no ledger movements yet" precondition is false. Read it once to see the shape of the output; do not act on it |
-| 5 | `supabase/migrations/20261121000006_cron_release_expired.sql` | **WRITES** — the one migration staging has *not* had. This is the only place the pg_cron/plan question gets answered before production |
-| 6 | `05`, `06`, `07`, `08` | all PASS — they check the installed state, not a transition. `06` passes because staging's cache already equals its ledger |
-| 7 | `10-verify-cron.sql` | PASS on rows 1–4 and 7, `INFO` on the rest; re-run after 10 minutes to see run counts accumulate |
+| 5 | `supabase/migrations/20261121000006_cron_release_expired.sql` | **WRITES — do not run it on staging.** The staging cron job was scheduled **by hand** in the SQL Editor, not by applying this file, so the file has never run there and re-applying it would only unschedule and recreate a job that is already working. The file is what *production* must run (once); staging is where its effect is *verified*, by `10` |
+| 6 | `05`, `06`, `07`, `08` | all PASS — they check the installed state, not a transition. `06` passes because staging's cache already equals its ledger. One exception: `05` row 22 asserts an *empty* `stock_movements` (true only between migrations 1 and 2), so it reads FAIL on staging by design — the other 21 rows are the result |
+| 7 | `10-verify-cron.sql` | **Outcome C is the expected result on staging** (the job is already live, hand-scheduled): rows 1–4 PASS and row 7 is `0`, `INFO` on the rest; re-run after 10 minutes to see run counts accumulate |
 | 8 | `09-grants-matrix.sql` | same rows as the snapshot you saved before step 1, except the ledger objects |
 | 9 | `20-reconcile-prod.sql` | `TOTAL … PASS`, no `DRIFT` rows (staging last read 38 / 38) |
 | 10 | `30-monitor-24h.sql` | every threshold row within range; row 11 shows the cron job active with 0 failed runs |

@@ -9,6 +9,14 @@
 --   live holds older than 30m . 0 for non-COD orders (run release_expired_reservations)
 --   paid but not committed .... 0 after the webhook has run
 --   duplicate reserves ........ 0
+--
+-- Note patterns. The webhook APPENDS a flag to orders.notes, one per line, so a
+-- flag is rarely at the start of the column. Row 6 matches a substring anywhere
+-- in the column with exactly the admin filter's semantics
+-- (src/lib/admin/queries.ts: ilike '%manual_review:%' OR ilike
+-- '%stock_commit_failed%'), so the Overview card, the orders list and this row
+-- cannot disagree. Row 7 is one specific flag and is line-anchored
+-- ('(^|\n)stock_confirmed_late:'), which still matches it on any line.
 
 -- Migration 6 adds pg_cron. Row 11 reads cron.job / cron.job_run_details, so
 -- this file needs pg_cron installed: on a project without it the whole query
@@ -81,14 +89,15 @@ select metric, value, threshold from (
   union all
   select 6, 'orders flagged manual_review (last 24h)',
          (select count(*)::text from public.orders
-           where notes like 'stock_commit_failed:%manual_review'
+           where (notes ilike '%manual_review:%'
+                  or notes ilike '%stock_commit_failed%')
              and created_at > now() - interval '24 hours'),
          '0 — investigate any hit'
 
   union all
   select 7, 'late confirmations without a live hold (last 24h)',
          (select count(*)::text from public.orders
-           where notes like 'stock_confirmed_late:%'
+           where notes ~ '(^|\n)stock_confirmed_late:'
              and created_at > now() - interval '24 hours'),
          '0 — investigate any hit'
 

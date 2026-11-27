@@ -8,6 +8,17 @@ Nothing here is run by an agent: no script in this file has been executed agains
 any database at the time of writing, and none of the expected values below come
 from a live read except where marked "last read".
 
+> ⛔ **Never re-run `20261120000001_inventory_core.sql` on any environment that
+> already has migrations 3 and 5** (staging and production both qualify). It will
+> not error — `create table if not exists`, `drop trigger if exists` and
+> `on conflict do nothing` make it survivable — but it ends with `create or
+> replace function` for `reserve_order_stock`, `confirm_order_stock`,
+> `release_order_stock` and `return_order_stock`. That silently puts the original
+> bodies back: the `reservation_already_released` guard, the per-product
+> aggregation and the late-payment decision all disappear, with no error and no
+> trace. Recovery is `20261121000003` then `20261121000005`, then `07` and `08`
+> again. Verification scripts failing is never a reason to re-run a migration.
+
 ## How to run one script
 
 1. Open the staging project → SQL Editor → New query.
@@ -40,7 +51,7 @@ Taken from `docs/rollout/STAGING_DRY_RUN_RESULTS.md` (earlier version),
 | 3 | `20261121000003_reserve_guard.sql` | applied | `07` rows 1–9 PASS |
 | 4 | `20261121000004_shipping_rates_null_city.sql` | **not required** | out of scope; pricing decision pending. Only `00` rows 16–18 read it, and only as INFO |
 | 5 | `20261121000005_late_confirm.sql` | applied | `08` rows 1–6 PASS |
-| 6 | `20261121000006_cron_release_expired.sql` | **contradictory records** | the earlier sheet says "scheduled"; `docs/PRODUCTION_ROLLOUT.md` §9 calls it "the one migration staging has *not* had". Script `10` settles it — see the three outcomes below |
+| 6 | `20261121000006_cron_release_expired.sql` | **job live, file never applied** | the `release-expired-reservations` job was scheduled **by hand** in the SQL Editor, not by running the migration file. That is why staging has the job without the file in its applied list, and why this sheet does not ask you to apply it. Script `10` should therefore land on **Outcome C** — see below |
 
 Cache total equals ledger available total on staging; last read **38 / 38**
 (`06` rows 8–9 and `20`'s TOTAL). That 38 is a baseline, not an assertion: if
@@ -60,33 +71,40 @@ the sheet is still PASS.
 | 7 | `07-verify-after-migration-3.sql` | READ | Proves the two guard fixes are inside the *installed* function bodies, not just in git: `reservation_already_released`, `already_committed`, `group by product_id` in all four wrappers, `created_by` column, grants | Rows **1–9 PASS**, row 10 INFO (`stock_movements` row count). Any FAIL here means the deployed functions are older than migration 3 | | |
 | 8 | `08-verify-after-migration-5.sql` | READ | Proves the late-payment decision is installed: `late_confirm`, `v_late`, `insufficient_stock`, reads `stock_levels`, grants | Rows **1–6 PASS**, rows 7–8 INFO (movement count, committed orders). FAIL means `confirm_order_stock` is still the migration-3 body | | |
 | 9 | `09-grants-matrix.sql` | READ | 144-row privilege snapshot: 10 tables × 3 roles × 4 privileges, plus 8 functions × 3 roles EXECUTE | The query runs and **no row for an existing public object says `n/a`** (144 rows; `n/a` is only valid for an object that does not exist). Save the CSV — it is the file production `09` gets diffed against. **Purpose is reduced on staging:** the "before migration 1" snapshot can no longer be taken here, so this run only proves the query and records staging's current grants | | |
-| 10 | `10-verify-cron.sql` | READ | Reads `cron.job` / `cron.job_run_details`: job exists, active, `*/5 * * * *`, command calls `release_expired_reservations`, failed runs | Three legitimate outcomes — see **"Outcome A/B/C"** below. Rows 1–4 PASS and row 7 `0` = job live; 5, 6, 8, 9, 10 INFO. A brand-new job has no history, so 8/9 honestly report `never` for up to ~5 minutes | | |
+| 10 | `10-verify-cron.sql` | READ | Reads `cron.job` / `cron.job_run_details`: job exists, active, `*/5 * * * *`, command calls `release_expired_reservations`, failed runs | **Outcome C** — rows 1–4 PASS, row 7 `0`; rows 5, 6, 8, 9, 10 INFO. The job was hand-scheduled, so it may have hours of history already: 8/9 should show real run counts, not `never`. A or B instead means staging is not what the rest of this sheet assumes — see below | | |
 | 11 | `20-reconcile-prod.sql` | READ | Per-product cache vs ledger reconcile (`greatest(0, floor(on_hand - reserved))`), DRIFT rows first, TOTAL row last. Read-only: it repairs nothing | No `DRIFT` rows, final row `TOTAL (… products, 0 drifted) … PASS`, cache total = ledger available total (38 / 38 last read). One unit of deviation on a product with a live hold is expected between reserve and confirm — run it when staging is quiet. The filename says `prod`; the SQL is environment-agnostic and is the staging check too | | |
-| 12 | `30-monitor-24h.sql` | READ | 11 first-24h thresholds: per-product drift, cache vs ledger totals, per-warehouse `reserved <= on_hand`, stale holds, paid-but-uncommitted, `manual_review` flags, late confirmations, duplicate reserves, movement mix, oldest hold age, cron status | Rows 1, 4, 5, 8 = `0`; row 2 `equal`; row 3 `reserved <= on_hand` for every warehouse; rows 6, 7 = `0 — investigate any hit`; row 10 `< 30`; row 11 `true / 0`; row 9 lists `reserve, release, sale`. **Needs pg_cron** (row 11) — without it the whole statement errors | | |
+| 12 | `30-monitor-24h.sql` | READ | 11 first-24h thresholds: per-product drift, cache vs ledger totals, per-warehouse `reserved <= on_hand`, stale holds, paid-but-uncommitted, `manual_review` flags, late confirmations, duplicate reserves, movement mix, oldest hold age, cron status | Rows 1, 4, 5, 8 = `0`; row 2 `equal`; row 3 `reserved <= on_hand` for every warehouse; rows 6, 7 = `0 — investigate any hit`; row 10 `< 30`; row 11 `true / 0`; row 9 lists `reserve, release, sale`. **Needs pg_cron** (row 11); staging has it, so this should run. Row 6 now counts any line of `notes` with the admin filter's exact semantics, and rows 7 / `31` match a flag on any line — see the note on patterns | | |
 | 13 | `31-monitor-orders.sql` | READ | Order-level detail behind the counts: one row per order touched in 24h (or carrying a `stock_*` note), with reserve/release/sale/sale_return counts | Rows appear for every recent order and each matches the shapes in the file header: COD or paid online confirmed → 1/1/1 + `stock_committed`; abandoned online after the sweep → 1/1/0; late → 1/1/1 + `stock_confirmed_late:%`; manual review → paid, not committed, `stock_commit_failed:%`. **No threshold**: this is the file you read after a bad number in `30` | | |
 
 Not in this run: `03-drop-backups.sql` (drops the backup) and
 `optional-shipping-rates-template.sql` (prices). See **"Never run on staging"**.
 
-### `10-verify-cron.sql` — the three outcomes
+### `10-verify-cron.sql` — expected outcome on staging: C
 
 `cron.job` lives in the `cron` schema, so this is the only script that answers the
-pg_cron/plan question before production. Record which outcome you got:
+pg_cron/plan question before production. On staging the job was created **by
+hand** in the SQL Editor rather than by applying
+`20261121000006_cron_release_expired.sql`, so **C is the expected result** and
+A or B is a finding, not a variant. Record which one you actually got:
 
-- **Outcome A — the statement errors with `relation "cron.job" does not exist`.**
+- **Outcome A — not expected on staging: the statement errors with `relation "cron.job" does not exist`.**
   pg_cron is unavailable on this project. That error *is* the answer, not a bug in
   the file. Consequence: migration 6 cannot be applied here, the 30-minute sweep
   has no scheduler, and production will inherit the same gap → **NO-GO** on
   production until the plan/extension is sorted or an alternative scheduler is
   chosen.
-- **Outcome B — the query runs, rows 1–4 report `false` / `n/a` / `false`.**
+- **Outcome B — not expected on staging: the query runs, rows 1–4 report `false` / `n/a` / `false`.**
   pg_cron exists but the job does not. Apply
   `supabase/migrations/20261121000006_cron_release_expired.sql` on staging, then
   re-run `10` and wait ~10 minutes for run history before filling the sheet.
-- **Outcome C — rows 1–4 PASS.** The job is live. Re-run `10` after ten minutes to
-  watch runs accumulate, and leave the job running: the sweep is proven by
-  waiting (a backdated card order releases within 5 minutes), never by calling
-  the RPC by hand.
+- **Outcome C — EXPECTED on staging: rows 1–4 PASS.** The job is live. It was
+  hand-scheduled, so this does **not** prove that
+  `20261121000006_cron_release_expired.sql` is correct — only that a job with the
+  right name, schedule and command exists. Production still runs the file, and its
+  `10` is the first real test of it. Leave the job running and re-run `10` after
+  ten minutes to watch runs accumulate: the sweep is proven by waiting (a
+  backdated card order releases within 5 minutes), never by calling the RPC by
+  hand.
 
 ## Re-running an already-applied migration on staging
 
@@ -131,16 +149,16 @@ every `WRITES` script above, is one click from the wrong database.
    they do not place an order. The reserve/confirm/release behaviour is proved by
    `scripts/staging-e2e.mjs` and Scenario L, not by SQL. A green `05`–`09` means
    "the objects are installed", not "checkout is correct".
-2. **`30` rows 6 and 7 match the *start* of `orders.notes`.** The webhook now
-   **appends** flags (one per line) instead of replacing `notes`. These two rows
-   (`notes like 'stock_commit_failed:%manual_review'`, `notes like
-   'stock_confirmed_late:%'`) and `31`'s `notes like 'stock\_%'` only see a flag
-   that is the **first** line of the column. An order flagged once and then
-   flagged again keeps its newest flag at the end and disappears from these
-   counts, so a `0` there is weaker evidence than it looks. The admin filter
-   (`%manual_review:%`) is not anchor-sensitive, so the dashboard and row 6 can
-   legitimately disagree. Not changed by this doc — decide separately whether the
-   monitor queries should use `'%…%'`.
+2. **The monitor patterns match a flag on any line, but that agreement is a
+   convention.** The webhook appends each flag to `orders.notes` on its own line.
+   Row 6 of `30` now uses the admin filter's exact semantics — `ilike
+   '%manual_review:%'` or `ilike '%stock_commit_failed%'` — so the Overview card,
+   the orders list and the monitor cannot disagree; row 7 uses
+   `'(^|\n)stock_confirmed_late:'` and `31` uses `'(^|\n)stock_'`, which match the
+   same lines on any row. Two limits: the line anchor assumes the append separator
+   stays `\n` (a `', '` join would hide every appended flag from the regexes), and
+   nothing here runs the regexes against real rows. Check them by comparing row
+   6's count with the Overview card once staging has flagged orders.
 3. **Staging is not clean.** The harness, Scenario L and Paymob test-mode runs
    leave orders, holds and movements behind. Rows 5, 6, 7 and 10 of `30` and every
    row of `31` reflect that data; a non-zero there is only meaningful next to the
