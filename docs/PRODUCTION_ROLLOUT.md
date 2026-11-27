@@ -7,9 +7,12 @@ production, no SQL was run from the agent, and no source file was changed.
 
 | | |
 | --- | --- |
-| Code branch | `feat/inventory-ledger` (21 commits ahead of `origin/master` `f6a2f76`, **not merged, not pushed**) |
+| Code branch | `feat/inventory-ledger` (base) + `feat/admin-mfa` (its descendant, adds the staff MFA gate). `origin/master` is `269cfbd`. Neither branch is pushed or merged — §1.6 |
 | Migrations in scope | `20261120000001_inventory_core`, `20261120000002_inventory_opening_balance`, `20261121000003_reserve_guard`, `20261121000005_late_confirm`, `20261121000006_cron_release_expired` |
-| Migration out of scope | `20261121000004_shipping_rates_null_city` — excluded until the shipping pricing decision is made (§1) |
+| Migration out of scope | `20261121000004_shipping_rates_null_city` — applies only under shipping option A or B (`docs/SHIPPING_DECISION.md`) |
+| Shipping decision | `docs/SHIPPING_DECISION.md` — 27 governorate rates, the 85 EGP fallback, and options A/B/C |
+| Paymob verification | `docs/PAYMOB_TEST_PLAN.md` — test-mode setup, HMAC status, scenarios with read-only SQL |
+| Staging dry run | `docs/rollout/STAGING_DRY_RUN_RESULTS.md` — fill in and return before touching production |
 | Feature flag | `INVENTORY_LEDGER` — only the literal `1` enables it (`src/lib/inventory/flag.ts`) |
 | Production stack | Vercel Pro + Next.js 16, Supabase Postgres (Free: **no PITR**) |
 
@@ -33,13 +36,14 @@ Confirm every row before touching production. A single FAIL is a no-go.
 | 1.7 | Flag defaults to off | `src/lib/inventory/flag.ts` returns true only for `'1'`; unset env ⇒ legacy path | ✅ in code. ⚠️ `INVENTORY_LEDGER` is **not** in `.env.example` nor in the `docs/DEPLOYMENT.md` variable table — add it in Vercel by hand (value `0` or unset for the first deploy) |
 | 1.8 | Category-icon fallback fix included | `fix/category-icon-fallback` (`328016a`) — unknown category slugs no longer crash the storefront | ⚠️ branch exists locally, **not merged, not pushed**. Production `products` rows with slugs outside the 10 known keys will 500 on the product/category page without it. Merge it before/with this rollout |
 | 1.9 | Paymob live test planned | §6: one real card payment at the minimum amount + refund, live keys, done by the owner | ⏳ planned, not run |
-| 1.10 | Shipping migration **4 excluded** until the pricing decision | `20261121000004_shipping_rates_null_city.sql` is **not** in the apply list (§4) | ⚠️ Accepted consequence: governorate-level quotes keep falling back to **85 EGP** for every governorate (the rows still hold `city = ''`, and every reader asks for `city is null`). Fix the prices decision first, then ship 4 separately |
+| 1.10 | Shipping decision recorded (`docs/SHIPPING_DECISION.md`) | `20261121000004_shipping_rates_null_city.sql` is **not** in the apply list (§4) unless option A or B was chosen; option C keeps it out deliberately. All three options are honest choices; leaving it undecided is not | ⚠️ Accepted consequence: governorate-level quotes keep falling back to **85 EGP** for every governorate (the rows still hold `city = ''`, and every reader asks for `city is null`). Fix the prices decision first, then ship 4 separately |
 | 1.11 | Admin shipping form cannot re-introduce a blank city | `updateShippingRateAction` (`src/lib/admin/actions.ts`) updates only `rate`, `estimated_days_min`, `estimated_days_max`, `is_active` — it never writes `city` | ✅ verified in code. The form can neither create a governorate row nor write `''`; blank/duplicate rows can only come from SQL. Count them with check 16–17 of `00-verify-before-any.sql` |
 | 1.12 | Backup taken and verified | §2 | ⏳ to run |
 | 1.13 | Read-only preconditions all PASS | §3 (`00`, `09`) | ⏳ to run |
 | 1.14 | Expired-hold sweep is scheduled | `supabase/migrations/20261121000006_cron_release_expired.sql` schedules `release_expired_reservations()` every 5 minutes with pg_cron (§4, step 5) | ✅ **Resolved by migration 6** — no manual RPC run is needed once the job exists; `vercel.json` still declares no `crons`, which no longer matters. Two conditions remain: pg_cron must be available on the plan, and the job must be re-created by hand in **every** environment (it lives in the database, not in `public`). Confirm with `10-verify-cron.sql` |
 | 1.15 | Maintenance window agreed | Opening balance must run with checkout paused; migrations 1+2 are applied minutes apart | ⏳ |
 | 1.16 | Rollback owner + backup location known | §7 | ⏳ |
+| 1.17 | First production staff admin ready, TOTP enrolled right after deploy 1 | §6.0 | ⏳ to run |
 
 ---
 
@@ -198,6 +202,53 @@ Two deploys, one flag change between them. `INVENTORY_LEDGER` is read at runtime
 by server code, and Vercel applies env changes only on a new deployment — so the
 flag change is followed by a mandatory redeploy.
 
+§6.0 comes before both: once the new code is live there is no usable `/admin`
+until a staff account has enrolled a second factor.
+
+### 6.0 First staff admin + TOTP — before anything else is enabled
+
+The MFA gate changes the backoffice's availability, not just its security. Every
+`/admin` route is behind `getStaffAccess()` (`src/lib/auth/staff-check.ts`): the
+gate requires `aal2`, so a password-only session is redirected to
+`/admin/mfa/enroll` (no verified factor yet) or `/admin/mfa/verify` (factor
+enrolled, session not stepped up) and **reaches no other admin route** — there is
+no page, action or export that bypasses it. The storefront is unaffected.
+
+Consequence: a production database with no staff row, or a staff row with no
+enrolled factor, has **no usable backoffice**, and the deploy cannot be verified
+from inside it. Prepare the account, then enroll immediately.
+
+Order relative to everything else:
+
+1. **Before deploy 1 — prepare the account (data, not deploy).** In Supabase Auth,
+   create the person's account (or confirm they exist) and set
+   `profiles.role = 'admin'`. The repository's `scripts/admin-bootstrap.mjs`
+   (`npm run admin:promote`) does the role part; it is a local CLI, not a route,
+   so it does not need the app to be deployed. Confirm `profiles` has no email
+   column — the identity lives in `auth.users`, the role in `profiles`.
+2. **Deploy 1** (§6.1) — code only, `INVENTORY_LEDGER` unset or `0`.
+3. **Immediately after deploy 1 — enroll.** Sign in as that admin. The gate sends
+   you to `/admin/mfa/enroll`; scan the QR with an authenticator app, enter the
+   code, and confirm you land on `/admin`. This is the first moment the
+   backoffice works in production. Do it before inviting anyone else and before
+   any further flag change.
+4. **Add the second admin the same way, the same day.** Create/promote their own
+   account (never share one), have them sign in and enroll **their own**
+   authenticator. Two enrolled admins is the minimum: one lost phone must never
+   be the difference between a working backoffice and none.
+5. **Only then continue** with the rest of this runbook (deploy 2, flag on, any
+   further enablement).
+
+If step 3 fails — the code is not rejecting, the QR does not render, the code is
+not accepted — do **not** relax the gate and do not add a bypass: roll back the
+deploy (§7, first method) and fix it on staging. The storefront keeps working
+while `/admin` is unreachable.
+
+Break-glass for a lost authenticator (factor removal from the dashboard, or SQL
+if the dashboard is unavailable, and why no code path may skip the second
+factor): `docs/ADMIN_SURFACE.md` §8, "Break-glass: a staff member loses their
+authenticator". Read it before the rollout, not during one.
+
 ### 6.1 Deploy 1 — code only, ledger OFF
 
 1. Merge the PRs (§1.6, §1.8), deploy `main` to production with
@@ -328,8 +379,11 @@ Fastest and always first: **flag off + redeploy**.
 | Migrations | `05`, `06`, `07`, `08` all PASS | stop at the failing migration; do not continue to deploy |
 | COD cancel | cancelling a confirmed, unshipped COD order with a reason writes one `sale_return`, restores `on_hand`/cache to the pre-order value, and a second save adds nothing; a shipped order shows the "stock NOT returned" warning and moves nothing | keep the flag at 0; tell the team that cancelling now needs a reason and what it does |
 | Reconcile | `20` `TOTAL … PASS` | stop; no deploy |
+| Staff admin + TOTP | §6.0 done: one admin enrolled and inside `/admin`, a second admin enrolled the same day, break-glass path read | no backoffice in production; do not enable the flag or onboard staff until it passes |
+| Staging dry run | `docs/rollout/STAGING_DRY_RUN_RESULTS.md` filled in, `00` and `04` failing as designed, all others PASS | re-run on staging before production |
+| Paymob test-mode callback | `docs/PAYMOB_TEST_PLAN.md` §6 scenarios 1, 2, 3 and 6 recorded on staging: signed callback accepted, bad HMAC 401, duplicate absorbed, late payment sold | keep the flag at 0; do not go live on Paymob |
 | Paymob live test | one real payment + refund observed with the expected movements | keep the flag at 0 |
-| Shipping 4 | not applied; pricing decision recorded | do not sneak it in |
+| Shipping decision | an option (A, B or C) recorded in `docs/SHIPPING_DECISION.md`; migration 4 applied only under A/B, never under C | decide before the window; never apply 4 unannounced |
 | Cron sweep | `10-verify-cron.sql` returns PASS for existence, `active`, schedule and 0 failed runs | apply migration 6; keep the flag at 0 until the job exists |
 | Rollback | owner named, backup path known, §7 read | no-go |
 
@@ -364,8 +418,9 @@ source the units, refund, or add a `purchase_receipt`/`adjustment`. Any drift in
 
 None of the SQL in `docs/rollout/` has been executed against a real database by
 the author of this package; the files are structurally checked only (balanced
-quotes/parentheses, one statement per verification file). Run every script on
-the **staging** project first, one SQL Editor run each, in this order. Staging
+quotes/parentheses, one statement per verification file). Run every script on the **staging** project first, one SQL Editor run each, in this order.
+Record each run in `docs/rollout/STAGING_DRY_RUN_RESULTS.md` (it lists the
+expected result per file) and return the sheet before touching production. Staging
 already has migrations 1–3 applied, which is exactly why `00` and `04` must fail
 there — those two files describe a database *before* the ledger exists.
 
@@ -428,3 +483,13 @@ calls the RPC itself, so it does not prove the schedule.
 8. **Timing.** The backup suffix is `20261125`. If the rollout happens on another
    day, change the suffix in `01`, `02` and `03` (and every `bak_20261125_*`
    reference) before running anything.
+9. **Paymob HMAC.** The 20-field order, the SHA-512 hex digest and the
+   boolean/nesting handling in `src/lib/payments/paymob.ts:88-111` were checked
+   against Paymob's published worked example and reproduce its concatenated
+   string byte for byte (`docs/PAYMOB_TEST_PLAN.md` §2). What is **not** verified:
+   a real delivery with a real secret, and the handler's silence on a paid amount
+   that differs from the order total.
+10. **Shipping prices after migration 4.** The seeded rates become live the moment
+    the migration commits. Whether they cover real courier costs is unknown from
+    the repository; `docs/SHIPPING_DECISION.md` §2 and §7 cover that, including the
+    read-only query that shows what production currently quotes.
