@@ -6,6 +6,13 @@
 -- seven ledger functions); products / orders / order_items / categories /
 -- shipping_rates must keep exactly the privileges they had.
 --
+-- 147 rows: 10 tables × 3 roles × 4 privileges, plus 9 functions × 3 roles of
+-- EXECUTE. The two non-ledger functions are the legacy `commit_order_stock`
+-- (migration 7) and the optional `increment_download_count` (migration 8); both
+-- must read false / false / true. `n/a` is only for an object that does not
+-- exist — `increment_download_count` reports `n/a` on a database where
+-- `20260501000008_download_counters.sql` was never applied.
+--
 -- Existing table grants on Supabase come from the platform's default
 -- privileges (anon/authenticated get ALL on new public tables, RLS is what
 -- limits rows), which is why this is measured rather than assumed.
@@ -39,7 +46,8 @@ fn(object_name, signature) as (
     ('return_order_stock',        'public.return_order_stock(uuid,text)'),
     ('adjust_stock',              'public.adjust_stock(uuid,numeric,text,uuid,uuid)'),
     ('release_expired_reservations', 'public.release_expired_reservations(int)'),
-    ('commit_order_stock',        'public.commit_order_stock(uuid)')
+    ('commit_order_stock',        'public.commit_order_stock(uuid)'),
+    ('increment_download_count',  'public.increment_download_count(uuid)')
 ),
 fn_matrix as (
   select f.object_name as object, r.role_name, 'EXECUTE' as privilege,

@@ -8,6 +8,13 @@
 -- applied before this script. Before that lock they FAIL, because Supabase's
 -- default privileges leave the SECURITY DEFINER RPC executable by `anon` and
 -- `authenticated`; that FAIL is the finding, not a broken script.
+--
+-- Rows 25–26 are migration 8's
+-- (`20261127000008_lock_increment_download_count.sql`): the same assertion for the
+-- optional download-counter RPC. They read `false` on a database where
+-- `20260501000008_download_counters.sql` was never applied — anon cannot execute
+-- a function that does not exist — so the row is a real permission answer either
+-- way, not a skip.
 
 select n, check_name, expected, actual,
        case when expected = actual then 'PASS'
@@ -134,6 +141,18 @@ from (
 
   (24, 'authenticated CANNOT execute commit_order_stock (migration 7)',
        'false',
-       has_function_privilege('authenticated', 'public.commit_order_stock(uuid)', 'EXECUTE')::text)
+       has_function_privilege('authenticated', 'public.commit_order_stock(uuid)', 'EXECUTE')::text),
+
+  (25, 'anon CANNOT execute increment_download_count (migration 8)',
+       'false',
+       case when to_regprocedure('public.increment_download_count(uuid)') is null then 'false'
+            else has_function_privilege('anon', 'public.increment_download_count(uuid)', 'EXECUTE')::text
+       end),
+
+  (26, 'authenticated CANNOT execute increment_download_count (migration 8)',
+       'false',
+       case when to_regprocedure('public.increment_download_count(uuid)') is null then 'false'
+            else has_function_privilege('authenticated', 'public.increment_download_count(uuid)', 'EXECUTE')::text
+       end)
 ) as t(n, check_name, expected, actual)
 order by n;

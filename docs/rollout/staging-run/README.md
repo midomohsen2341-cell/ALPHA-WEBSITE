@@ -17,11 +17,11 @@ only the order and the payload.
 | 2 | `02_01-backup.sql` | `01-backup.sql` | **WRITES** | 8 × `MATCH`. Fails loudly if a same-date `backup.*` table exists |
 | 3 | `03_02-verify-backup.sql` | `02-verify-backup.sql` | READ | 8 rows, `rows_now = rows_backup` (no status column — judge by eye) |
 | 4 | `04_04-verify-before-opening-balance.sql` | `04-verify-before-opening-balance.sql` | READ | **STOP by design** — rows 3, 4 (the opening balance already ran) |
-| 5 | `05_05-verify-after-migration-1.sql` | `05-verify-after-migration-1.sql` | READ | rows 1–21 PASS; **row 22 FAIL by design** (asserts an empty ledger); rows 23–24 PASS **only after migration 7** |
+| 5 | `05_05-verify-after-migration-1.sql` | `05-verify-after-migration-1.sql` | READ | rows 1–21 PASS; **row 22 FAIL by design** (asserts an empty ledger); rows 23–24 PASS **only after migration 7**, rows 25–26 **only after migration 8** |
 | 6 | `06_06-verify-after-migration-2.sql` | `06-verify-after-migration-2.sql` | READ | **rows 1, 3, 7 FAIL by design** (staging products were created after migration 2); rows 2, 4, 5 PASS; 8–9 INFO |
 | 7 | `07_07-verify-after-migration-3.sql` | `07-verify-after-migration-3.sql` | READ | rows 1–9 PASS, 10 INFO |
 | 8 | `08_08-verify-after-migration-5.sql` | `08-verify-after-migration-5.sql` | READ | rows 1–6 PASS, 7–8 INFO |
-| 9 | `09_09-grants-matrix.sql` | `09-grants-matrix.sql` | READ | 144 rows, no `n/a` for an object that exists |
+| 9 | `09_09-grants-matrix.sql` | `09-grants-matrix.sql` | READ | 147 rows, no `n/a` for an object that exists (except `increment_download_count` on a database without `20260501000008`) |
 | 10 | `10_10-verify-cron.sql` | `10-verify-cron.sql` | READ | **outcome C** — rows 1–4 PASS, row 7 `0` (the job was hand-scheduled on staging) |
 | 11 | `11_20-reconcile-prod.sql` | `20-reconcile-prod.sql` | READ | `GRANTS commit_order_stock` PASS, no `DRIFT` rows, last row `TOTAL … PASS` |
 | 12 | `12_30-monitor-24h.sql` | `30-monitor-24h.sql` | READ | every threshold row in range |
@@ -50,6 +50,10 @@ Every `.sql` file here is a copy of the same-named file in `docs/rollout/`, with
 - `03-drop-backups.sql` — the 14-day cleanup; destructive and not part of the dry
   run.
 - `optional-shipping-rates-template.sql` — a pricing decision, not a check.
+- `20261127000007_lock_commit_order_stock.sql` and
+  `20261127000008_lock_increment_download_count.sql` — grant-only migrations, run
+  by hand from `supabase/migrations/` before `05`; see
+  [`../STAGING_NEXT_STEPS.md`](../STAGING_NEXT_STEPS.md).
 - `11-rehearse-opening-balance.sql` — the `begin; … rollback;` rehearsal of
   migration 2 against an isolated schema. Staging-only, run as an extra step
   before the go/no-go, and it returns no grid (PASS is "no error"), so it does

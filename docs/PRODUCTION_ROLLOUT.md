@@ -8,7 +8,7 @@ production, no SQL was run from the agent, and no source file was changed.
 | | |
 | --- | --- |
 | Code branch | `feat/inventory-ledger` (base) + `feat/admin-mfa` (its descendant, adds the staff MFA gate). `origin/master` is `269cfbd`. Neither branch is pushed or merged — §1.6 |
-| Migrations in scope | `20261120000001_inventory_core`, `20261120000002_inventory_opening_balance`, `20261121000003_reserve_guard`, `20261121000005_late_confirm`, `20261121000006_cron_release_expired`, `20261127000007_lock_commit_order_stock` |
+| Migrations in scope | `20261120000001_inventory_core`, `20261120000002_inventory_opening_balance`, `20261121000003_reserve_guard`, `20261121000005_late_confirm`, `20261121000006_cron_release_expired`, `20261127000007_lock_commit_order_stock`, `20261127000008_lock_increment_download_count` |
 | Migration out of scope | `20261121000004_shipping_rates_null_city` — applies only under shipping option A or B (`docs/SHIPPING_DECISION.md`) |
 | Shipping decision | `docs/SHIPPING_DECISION.md` — 27 governorate rates, the 85 EGP fallback, and options A/B/C |
 | Paymob verification | `docs/PAYMOB_TEST_PLAN.md` — test-mode setup, HMAC status, scenarios with read-only SQL |
@@ -106,9 +106,9 @@ manual restore, it is recorded as check 14 there and again in check 8 of
    backlog, not a gate here).
 2. `docs/rollout/09-grants-matrix.sql` — grants for `anon`, `authenticated`,
    `service_role` on the seven existing tables plus the inventory tables and all
-   eight functions. **Save this output before migration 1**: after migration 5
-   the only allowed differences are the new inventory objects, whose expected
-   end state is:
+   nine functions (147 rows). **Save this output before migration 1**: after
+   migration 5 the only allowed differences are the new inventory objects, plus
+   the two grant locks below, whose expected end state is:
    - `anon`: no privilege at all on `warehouses`, `stock_levels`,
      `stock_movements`; cannot execute any ledger function.
    - `authenticated`: `SELECT` only on the three tables (RLS limits rows to
@@ -120,6 +120,13 @@ manual restore, it is recorded as check 14 there and again in check 8 of
      either. It is `SECURITY DEFINER` and moves `products.stock`, so migration 7
      re-asserts the revoke rather than trusting `20260501000005` to have been
      pasted; `05` rows 23–24 and the `20` GRANTS row are the gate.
+   - `anon` and `authenticated`: **no** `EXECUTE` on `increment_download_count`
+     either (migration 8). `20260501000008_download_counters.sql` grants it to
+     both explicitly, but the only caller is the service-role client in
+     `src/lib/downloads/register.ts`; with the anon key anyone could inflate
+     `downloads.download_count` for any active download. `05` rows 25–26 are the
+     gate, and that `09` row reads `false / false / true` (or `n/a` if
+     `20260501000008` was never applied — then there is nothing to lock).
 
 The opening-balance precondition — *no non-opening rows in `stock_movements`* —
 cannot be checked before migration 1 because the table does not exist yet. It is
@@ -142,13 +149,14 @@ verification file is written as one statement).
 
 | # | Migration file (repo) | Step | Verification (READ-ONLY) | Expected |
 | --- | --- | --- | --- | --- |
-| 1 | `supabase/migrations/20261120000001_inventory_core.sql` | **WRITES** — additive: warehouses + `MAIN`, enum, `stock_levels`, `stock_movements`, `products.fulfillment_mode`, 7 RPCs, RLS/grants | `docs/rollout/05-verify-after-migration-1.sql` | all PASS (24 checks; 23–24 need migration 7 first); `stock_movements` still empty |
+| 1 | `supabase/migrations/20261120000001_inventory_core.sql` | **WRITES** — additive: warehouses + `MAIN`, enum, `stock_levels`, `stock_movements`, `products.fulfillment_mode`, 7 RPCs, RLS/grants | `docs/rollout/05-verify-after-migration-1.sql` | all PASS (26 checks; 23–26 need migrations 7 and 8 first); `stock_movements` still empty |
 | 2 | `supabase/migrations/20261120000002_inventory_opening_balance.sql` | **WRITES** — in the maintenance window, immediately after 1, checkout paused. Gate first: `04-verify-before-opening-balance.sql`. The migration raises on any mismatch and rolls back | `docs/rollout/06-verify-after-migration-2.sql` | all PASS; cache == ledger per product and in total; `reserved = 0` |
 | 3 | `supabase/migrations/20261121000003_reserve_guard.sql` | **WRITES** — `create or replace` of the four order wrappers only; no data | `docs/rollout/07-verify-after-migration-3.sql` | all PASS; `reservation_already_released` and `group by product_id` present in the installed bodies |
 | — | ~~`20261121000004_shipping_rates_null_city.sql`~~ | **EXCLUDED** — pricing decision pending (§1.10). Do not apply | — | — |
 | 4 (migration 5) | `supabase/migrations/20261121000005_late_confirm.sql` | **WRITES** — `create or replace` of `confirm_order_stock` only | `docs/rollout/08-verify-after-migration-5.sql` | all PASS; `late_confirm`, `v_late`, `insufficient_stock`, `stock_levels` present |
 | 5 (migration 6) | `supabase/migrations/20261121000006_cron_release_expired.sql` | **WRITES** — `create extension if not exists pg_cron`, unschedules any old job of the same name, then `cron.schedule('release-expired-reservations', '*/5 * * * *', …)`. No table, no column, no function, no data | `docs/rollout/10-verify-cron.sql` (`10`) | all PASS; job exists and is active, schedule `*/5 * * * *`, command calls `release_expired_reservations`, 0 failed runs in the last hour |
-| 6 (migration 7) | `supabase/migrations/20261127000007_lock_commit_order_stock.sql` | **WRITES (grants only)** — four statements on `commit_order_stock(uuid)`: revoke from `public`, `anon`, `authenticated`; grant `service_role`. No body, table, column or row. Apply it **before** `05`, which asserts the result | `05` rows 23–24, then `09` (`commit_order_stock` row) and the `20` GRANTS row | rows 23–24 PASS; `09` reads `false / false / true`; `20` GRANTS row PASS. Rollback: `docs/rollback/20261127000007_lock_commit_order_stock.down.sql` |
+| 6 (migration 7) | `supabase/migrations/20261127000007_lock_commit_order_stock.sql` | **WRITES (grants only)** — four statements on `commit_order_stock(uuid)`: revoke from `public`, `anon`, `authenticated`; grant `service_role`. No body, table, column or row. Apply it **before** `05`, which asserts the result | `05` rows 23–24, then `09` (`commit_order_stock` row) and the `20` GRANTS row | rows 23–24 PASS; `09` reads `false / false / true`; `20` GRANTS row PASS. Rollback: `docs/rollback/20261127000007_lock_commit_order_stock.down.sql` — ⛔ never on production |
+| 7 (migration 8) | `supabase/migrations/20261127000008_lock_increment_download_count.sql` | **WRITES (grants only)** — one `do` block: the same four grants on `increment_download_count(uuid)`, skipped with a notice when the function is absent (`20260501000008` is a proposal, not a given). No body, table, column or row. Apply it **before** `05` | `05` rows 25–26, then the `increment_download_count` row of `09` | rows 25–26 PASS; `09` reads `false / false / true` (or `n/a` where the function does not exist). Rollback: `docs/rollback/20261127000008_lock_increment_download_count.down.sql` — ⛔ never on production |
 
 Notes that matter while applying:
 
@@ -160,7 +168,9 @@ Notes that matter while applying:
   and the SQL Editor shows only the last one — run `10` afterwards to confirm all
   three landed. Migration 7 is four independent grant statements: if one is
   rejected (for example the function is absent), the other three may already be
-  in effect, so re-run `05` rows 23–24 and `09` to read the real state. Migration 1 is several statements: if one fails,
+  in effect, so re-run `05` rows 23–26 and `09` to read the real state. Migration
+  8 is one guarded `do` block, so it either applies or reports that the function
+  is absent. Migration 1 is several statements: if one fails,
   re-running the file is safe (`if not exists` / `create or replace` / idempotent
   seed), and `05` tells you where it stopped.
 - Between migration 1 and migration 2 the app must stay on the legacy path
