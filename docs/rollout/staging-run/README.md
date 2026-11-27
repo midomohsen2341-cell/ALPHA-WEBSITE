@@ -50,7 +50,10 @@ Every `.sql` file here is a copy of the same-named file in `docs/rollout/`, with
 - `03-drop-backups.sql` — the 14-day cleanup; destructive and not part of the dry
   run.
 - `optional-shipping-rates-template.sql` — a pricing decision, not a check.
-- Migration 6 — on staging the cron job was scheduled by hand; `10` verifies it.
+- `11-rehearse-opening-balance.sql` — the `begin; … rollback;` rehearsal of
+  migration 2 against an isolated schema. Staging-only, run as an extra step
+  before the go/no-go, and it returns no grid (PASS is "no error"), so it does
+  not belong in this numbered paste-and-run sequence.
 
 ## Splitting
 

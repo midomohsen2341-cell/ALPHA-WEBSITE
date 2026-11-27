@@ -76,6 +76,11 @@ the sheet is still PASS.
 | 11 | `20-reconcile-prod.sql` | READ | Per-product cache vs ledger reconcile (`greatest(0, floor(on_hand - reserved))`), a `GRANTS` row for `commit_order_stock` first, DRIFT rows next, TOTAL row last. Read-only: it repairs nothing | The `GRANTS commit_order_stock …` row says `PASS` (anon and authenticated cannot execute it, service_role can), no `DRIFT` rows, final row `TOTAL (… products, 0 drifted) … PASS`, cache total = ledger available total (38 / 38 last read). One unit of deviation on a product with a live hold is expected between reserve and confirm — run it when staging is quiet. The filename says `prod`; the SQL is environment-agnostic and is the staging check too | | |
 | 12 | `30-monitor-24h.sql` | READ | 11 first-24h thresholds: per-product drift, cache vs ledger totals, per-warehouse `reserved <= on_hand`, stale holds, paid-but-uncommitted, `manual_review` flags, late confirmations, duplicate reserves, movement mix, oldest hold age, cron status | Rows 1, 4, 5, 8 = `0`; row 2 `equal`; row 3 `reserved <= on_hand` for every warehouse; rows 6, 7 = `0 — investigate any hit`; row 10 `< 30`; row 11 `true / 0`; row 9 lists `reserve, release, sale`. **Needs pg_cron** (row 11); staging has it, so this should run. Row 6 now counts any line of `notes` with the admin filter's exact semantics, and rows 7 / `31` match a flag on any line — see the note on patterns | | |
 | 13 | `31-monitor-orders.sql` | READ | Order-level detail behind the counts: one row per order touched in 24h (or carrying a `stock_*` note), with reserve/release/sale/sale_return counts | Rows appear for every recent order and each matches the shapes in the file header: COD or paid online confirmed → 1/1/1 + `stock_committed`; abandoned online after the sweep → 1/1/0; late → 1/1/1 + `stock_confirmed_late:%`; manual review → paid, not committed, `stock_commit_failed:%`. **No threshold**: this is the file you read after a bad number in `30` | | |
+| 14 | `11-rehearse-opening-balance.sql` | **WRITES then ROLLS BACK** | **Extra step, run last, before the go/no-go.** Rehearses migration 2's data path, which staging never exercised: an isolated `ledger_rehearsal` schema with empty structural copies of the four tables, 1 MAIN warehouse, 3 products (stock 7, 3, 0), an empty-ledger precondition, migration 2's body run against the copies, then per-product assertions — one `opening_balance` per stocked product, quantity = `products.stock`, one level row with `on_hand = stock` and `reserved = 0`, no movement for the zero-stock product, totals equal. Entirely one transaction ending in `rollback;` | **PASS = the script completes with no error**; the last NOTICE reads `opening balance rehearsal ok: products=3 openings=2 cache=10 ledger=10 reserved=0`. There is no result grid — the SQL Editor only shows the last statement, and the last statement must be `rollback`. A red error names the failed assertion (`rehearsal_level_mismatch:1`, `opening_balance_cache_mismatch:1`, …), and the transaction is aborted so nothing is left behind either way | This is the only place the "products with stock, empty ledger" state exists on staging (the ledger holds ~210 movements, none `opening_balance`). It does not replace the production run: the copy is retyped, not an include |
+
+Rows 1–13 are the dry run in order. Row 14 is the extra rehearsal that runs
+before the go/no-go; it is the only file here that writes and rolls back in the
+same statement batch. See **"Rehearsing migration 2"** below.
 
 Not in this run: `03-drop-backups.sql` (drops the backup) and
 `optional-shipping-rates-template.sql` (prices). See **"Never run on staging"**.
@@ -106,6 +111,39 @@ A or B is a finding, not a variant. Record which one you actually got:
   ten minutes to watch runs accumulate: the sweep is proven by waiting (a
   backdated card order releases within 5 minutes), never by calling the RPC by
   hand.
+
+### Rehearsing migration 2 — `11-rehearse-opening-balance.sql` (row 14)
+
+Migration 2 (`20261120000002_inventory_opening_balance.sql`) was written for one
+state: products with stock and an empty ledger. Staging passed that state before
+the ledger was seeded, so it cannot reproduce it now — which is why `06` rows 1,
+3 and 7 fail here and why this rehearsal exists. It is the only step in this
+sheet that writes and then rolls back in the same batch.
+
+- **Scope.** An isolated `ledger_rehearsal` schema with empty structural copies
+  of `products`, `warehouses`, `stock_levels` and `stock_movements`
+  (`like … including all`: constraints, indexes and defaults, no rows, no
+  foreign keys). One `MAIN` warehouse and three products: stock **7**, **3** and
+  **0**. Nothing in `public` is read as data or written.
+- **Sequence.** Empty-ledger precondition → migration 2's body with the schema
+  substituted (same inserts, same upsert guarded by `reserved = 0`, same four
+  assertions and exception names) → per-product assertions the migration itself
+  does not make → `rollback;`.
+- **PASS** = no error. The closing NOTICE reads
+  `opening balance rehearsal ok: products=3 openings=2 cache=10 ledger=10 reserved=0`.
+  There is no result grid: the SQL Editor shows only the last statement, and the
+  last statement must be `rollback`.
+- **FAIL** = a red error naming the assertion — `rehearsal_opening_count_not_one`,
+  `rehearsal_opening_quantity_mismatch`, `rehearsal_opening_for_zero_stock`,
+  `rehearsal_level_mismatch`, `rehearsal_totals`, `rehearsal_movement_count`, or
+  one of migration 2's own `opening_balance_*` names. The transaction is aborted
+  by the raise, so a failed rehearsal leaves nothing behind either.
+- **What it does not prove.** The body is a copy, not an include, and the tables
+  are copies without foreign keys or triggers. It proves the logic and the SQL
+  shapes; only the production run proves the migration against the real schema.
+  If migration 2 changes, update this file in the same commit.
+- **Never on production.** There the real migration with the real cache is the
+  test; the rehearsal would only add risk.
 
 ## Re-running an already-applied migration on staging
 
@@ -180,7 +218,16 @@ every `WRITES` script above, is one click from the wrong database.
 6. **`01` on staging tests the statement, not the backup.** Staging's rows are
    disposable; the production `01` is the one whose `MATCH` counts matter, and it
    must run with checkout paused or the comparison is unstable.
-7. **`09` covers eight functions, and only one of them is the legacy RPC.** The
+7. **Migration 2 has never run against its own target state on staging.** The
+   staging ledger holds ~210 movements and **none** of type `opening_balance`,
+   so "products with stock + an empty ledger" — the only state migration 2 was
+   written for — has not been exercised there, and nothing in `src/`,
+   `scripts/` or the harness covers it (`ledger.test.ts` tests the TypeScript
+   mirror; `06` rows 1, 3 and 7 fail for this very reason).
+   `11-rehearse-opening-balance.sql` fills that gap in a rolled-back schema copy.
+   It proves the *logic*, not the applied migration: production still runs the
+   real file against the real tables, and that run remains the authority.
+8. **`09` covers eight functions, and only one of them is the legacy RPC.** The
    matrix reads `commit_order_stock`, so the anon-executable grant is visible;
    it does **not** read `consume_coupon` or `check_rate_limit`, which
    `20260501000005_harden_definer_grants.sql` locks in the same session and
@@ -199,7 +246,8 @@ Fill this in after the last script.
 | `01` printed 8 `MATCH` rows; `02` ran with all 8 backup tables present | |
 | `05`–`09` PASS apart from the expected rows called out above | |
 | `10` reached Outcome C (job active, 0 failed runs) | |
-| `20` has no `DRIFT` rows and ends `TOTAL … PASS` | |
+| `20` has no `DRIFT` rows, its `GRANTS` row is `PASS`, and it ends `TOTAL … PASS` | |
+| `11` rehearsal completed with no error (migration 2's logic run against stocked products on an empty ledger) | |
 | `30` rows 1, 2, 3, 4, 5, 8 within threshold; rows 6, 7, 10 at 0 / `< 30` | |
 | `31` shows only the expected movement shapes | |
 
