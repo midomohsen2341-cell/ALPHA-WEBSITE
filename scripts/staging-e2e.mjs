@@ -1666,6 +1666,61 @@ modes.rls = async () => {
     return 'stop'
   }
 
+  /**
+   * Anon probe for an RPC.
+   *
+   * A revoked EXECUTE comes back as 42501 "permission denied for function", so a
+   * denial is a PASS and nothing else is. Auth and transport failures never
+   * reached the database, so they are BLOCKED. `hidden` (PGRST202 / schema
+   * cache) means PostgREST does not expose the function to anon, which the RPC
+   * path cannot tell apart from a missing function — BLOCKED, never PASS.
+   *
+   * Any other error can only come from inside the function body — a business
+   * error such as `order_not_found` is the database executing it for anon — so
+   * that is a FAIL, not BLOCKED.
+   *
+   * Every argument is null on purpose: even if a grant were open, the call has
+   * no order or product id to act on and writes nothing.
+   */
+  const probeRpc = async (name, args) => {
+    const { error } = await anon.rpc(name, args)
+    if (!error) {
+      check(
+        `anon cannot execute ${name}`,
+        false,
+        'the call returned without an error — anon can execute it',
+      )
+      return 'ok'
+    }
+    const verdict = rlsVerdict(error)
+    if (verdict.kind === 'denied') {
+      check(`anon cannot execute ${name}`, true, `denied: ${verdict.detail}`)
+      return 'ok'
+    }
+    if (verdict.kind === 'auth' || verdict.kind === 'transport') {
+      blockRls(
+        `the anon call to ${name} failed before reaching a permission decision`,
+        `${verdict.kind}: ${verdict.detail}`,
+      )
+      console.log('  An auth/transport failure is not a permission denial; fix the key and re-run `rls`.')
+      process.exitCode = 3
+      return 'stop'
+    }
+    if (verdict.kind === 'hidden') {
+      console.log(`BLOCKED: ${name} is not exposed to anon through PostgREST (${verdict.detail}).`)
+      console.log('  That is not the same as a revoked EXECUTE; confirm the grant in SQL (05 / 09) before')
+      console.log('  calling this verified.')
+      process.exitCode = 3
+      return 'stop'
+    }
+    check(
+      `anon cannot execute ${name}`,
+      false,
+      `the call reached the function body: ${verdict.detail}`,
+    )
+    return 'ok'
+  }
+
   for (const table of ['warehouses', 'stock_levels', 'stock_movements']) {
     const out = await probe(`anon cannot read ${table}`, `the anon read of ${table} failed for a non-RLS reason`, () =>
       anon.from(table).select('*').limit(1),
@@ -1673,18 +1728,27 @@ modes.rls = async () => {
     if (out === 'stop') return
   }
 
+  // Every SECURITY DEFINER RPC the rollout touches has to answer "permission
+  // denied" for the anon key, not just be hard to find:
+  //   * the seven ledger functions (migration 1);
+  //   * `commit_order_stock`, the legacy RPC migration 7 locks — it moves
+  //     products.stock from the browser key if the lock is missing;
+  //   * `increment_download_count`, locked by migration 8.
+  // A leaked grant shows up here as a FAIL (the body ran) or as a BLOCKED
+  // disclosure, never as a PASS.
   const calls = [
     ['adjust_stock', { p_product_id: null, p_quantity: 1, p_reason: 'anon probe' }],
     ['reserve_order_stock', { p_order_id: null }],
+    ['confirm_order_stock', { p_order_id: null }],
+    ['release_order_stock', { p_order_id: null, p_reason: 'anon probe' }],
+    ['return_order_stock', { p_order_id: null, p_reason: 'anon probe' }],
     ['release_expired_reservations', { p_limit: 1 }],
     ['apply_stock_movement', { p_product_id: null, p_type: 'adjustment', p_quantity: 1, p_reason: 'anon probe' }],
+    ['commit_order_stock', { p_order_id: null }],
+    ['increment_download_count', { p_download_id: null }],
   ]
   for (const [name, args] of calls) {
-    const out = await probe(
-      `anon cannot execute ${name}`,
-      `the anon call to ${name} did not reach a permission decision`,
-      () => anon.rpc(name, args),
-    )
+    const out = await probeRpc(name, args)
     if (out === 'stop') return
   }
 }
