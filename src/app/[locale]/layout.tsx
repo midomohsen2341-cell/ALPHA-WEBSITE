@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Cairo, Inter } from 'next/font/google'
+import { Cairo, Inter, Space_Grotesk } from 'next/font/google'
 import { notFound } from 'next/navigation'
 import { hasLocale, NextIntlClientProvider } from 'next-intl'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
@@ -24,6 +24,14 @@ const cairo = Cairo({
   subsets: ['arabic', 'latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-cairo',
+  display: 'swap',
+})
+
+// Headings only: Space Grotesk for Latin, with Cairo carrying the Arabic.
+const grotesk = Space_Grotesk({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-space-grotesk',
   display: 'swap',
 })
 
@@ -137,9 +145,9 @@ export default async function LocaleLayout({
       lang={locale}
       dir={locale === 'ar' ? 'rtl' : 'ltr'}
       suppressHydrationWarning
-      className={`${inter.variable} ${cairo.variable}`}
+      className={`${inter.variable} ${cairo.variable} ${grotesk.variable}`}
     >
-      <body className="min-h-dvh bg-surface text-ink antialiased">
+      <body className="min-h-dvh bg-canvas text-ink antialiased">
         <JsonLd data={[organizationLd, websiteLd]} />
         {/* First node in <body>: resolves light/dark before anything paints. */}
         <ThemeScript />

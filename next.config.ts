@@ -73,6 +73,9 @@ const nextConfig: NextConfig = {
   images: {
     // Blog covers may be stored in Supabase Storage; local covers stay unoptimized-proof.
     remotePatterns: [{ protocol: 'https', hostname: '**.supabase.co' }],
+    // AVIF first: same visual quality at roughly half the bytes of JPEG, with
+    // WebP as the fallback for older Safari. Hero artwork is the LCP element.
+    formats: ['image/avif', 'image/webp'],
   },
   async redirects() {
     return policyRedirects

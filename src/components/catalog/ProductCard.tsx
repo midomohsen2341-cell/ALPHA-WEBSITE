@@ -2,6 +2,7 @@ import { MessageCircle } from 'lucide-react'
 import { getLocale, getTranslations } from 'next-intl/server'
 import { AddToCartButton } from '@/components/cart/AddToCartButton'
 import { ProductMedia } from '@/components/catalog/ProductMedia'
+import { ViewfinderCorners } from '@/components/motion/ViewfinderCorners'
 import { WishlistButton } from '@/components/wishlist/WishlistButton'
 import { Link } from '@/i18n/navigation'
 import { formatPrice, pick, type Product } from '@/lib/catalog'
@@ -30,7 +31,8 @@ export async function ProductCard({ product, priority = false }: { product: Prod
   const effectivePrice = sellable ? discountedPrice(product.price, discountPct) : 0
   return (
     <article className="group flex h-full flex-col rounded-card border border-line bg-surface p-3 shadow-card transition duration-300 hover:-translate-y-1 hover:border-brand/25 hover:shadow-soft">
-      <div className="relative">
+      <div className="viewfinder relative">
+        <ViewfinderCorners className="absolute inset-0 z-10" />
         <Link href={`/products/${product.slug}`} className="block" aria-label={pick(product.name, locale)}>
           <ProductMedia
             category={category}

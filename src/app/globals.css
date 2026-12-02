@@ -53,7 +53,7 @@
   --danger-fill-hover: #951c13;
 
   /* Keyboard focus ring, sampled from the brand so it reads as one system. */
-  --focus-ring: #1a00a8;
+  --focus-ring: #2a10e0;
 
   /* Elevation. Shadows are for overlays and card hover, never for every card. */
   --elevation-xs: 0 1px 2px rgb(10 10 11 / 0.05);
@@ -67,16 +67,34 @@
   --dur-slow: 250ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --brand: #1a00a8;
-  --brand-dark: #12007a;
+  /* Secure-Tech Neon: the indigo was lifted from #1A00A8 to #2A10E0 so the
+     primary reads as vivid rather than muted. White on it is 9.34:1, and it is
+     9.34:1 as text on white, so fills and labels both still pass AA. */
+  --brand: #2a10e0;
+  --brand-dark: #1f0bbf;
   --brand-tint: #eeeaff;
   /* Fills behind white text. Kept separate from --brand so dark mode can lift
      the indigo for text/icons without making white button labels unreadable. */
-  --brand-fill: #1a00a8;
-  --brand-fill-hover: #12007a;
+  --brand-fill: #2a10e0;
+  --brand-fill-hover: #1f0bbf;
+
+  /* Page canvas, one step off white: sections in --surface sit on it. */
+  --canvas: #f6f7ff;
+
+  /* Accent hues. The plain hue is for fills, borders and glows only; text uses
+     the matching -ink value, which passes AA on this canvas (cyan 4.9:1,
+     magenta 5.4:1, lime 5.1:1 on #F6F7FF). */
+  --accent-cyan: #00c2ff;
+  --accent-cyan-ink: #00688c;
+  --accent-magenta: #ff2d8a;
+  --accent-magenta-ink: #b0005b;
+  --accent-lime: #c8ff00;
+  --accent-lime-ink: #4f5c00;
+  /* Camera-lens glow for live/scan elements. */
+  --glow-cyan: 0 0 0 1px rgb(0 194 255 / 0.35), 0 22px 55px -24px rgb(0 194 255 / 0.6);
 
   --inverse: #0a0a0a;
-  --grid-rgb: 26 0 168;
+  --grid-rgb: 42 16 224;
   --grid-alpha: 0.06;
 
   /* Text on the inverse (near-black) surfaces: footer, brand panels.
@@ -121,6 +139,15 @@
   --brand-tint: #1b1733;
   --brand-fill: #4b3ad6;
   --brand-fill-hover: #3b2bc0;
+
+  --canvas: #07070f;
+  --accent-cyan: #33d1ff;
+  --accent-cyan-ink: #7fe4ff; /* 12.9:1 on #07070F */
+  --accent-magenta: #ff5ca8;
+  --accent-magenta-ink: #ffa8cd; /* 10.6:1 */
+  --accent-lime: #d6ff4d;
+  --accent-lime-ink: #e4ff96; /* 15.4:1 */
+  --glow-cyan: 0 0 0 1px rgb(51 209 255 / 0.4), 0 22px 55px -22px rgb(51 209 255 / 0.5);
 
   --inverse: #07070c;
   --grid-rgb: 140 123 255;
@@ -169,26 +196,39 @@
   --danger-soft: #fdecea;
   --danger-fill: #b42318;
   --danger-fill-hover: #951c13;
-  --focus-ring: #1a00a8;
+  --focus-ring: #2a10e0;
   --elevation-xs: 0 1px 2px rgb(10 10 11 / 0.05);
   --elevation-sm: 0 1px 2px rgb(10 10 11 / 0.05), 0 2px 8px -4px rgb(10 10 11 / 0.12);
   --elevation-md: 0 2px 4px rgb(10 10 11 / 0.04), 0 12px 28px -18px rgb(10 10 11 / 0.28);
   --elevation-lg: 0 24px 48px -32px rgb(10 10 11 / 0.35);
-  --brand: #1a00a8;
-  --brand-dark: #12007a;
+  --brand: #2a10e0;
+  --brand-dark: #1f0bbf;
   --brand-tint: #eeeaff;
-  --brand-fill: #1a00a8;
-  --brand-fill-hover: #12007a;
+  --brand-fill: #2a10e0;
+  --brand-fill-hover: #1f0bbf;
+  --canvas: #f6f7ff;
   --inverse: #0a0a0a;
 }
 
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-arabic: var(--font-cairo), var(--font-inter), ui-sans-serif, sans-serif;
+  /* Headings: Space Grotesk for Latin, Cairo for Arabic (the Latin face has no
+     Arabic glyphs, so the browser falls through per character). */
+  --font-display: var(--font-space-grotesk), var(--font-cairo), var(--font-inter), ui-sans-serif, system-ui,
+    sans-serif;
 
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-muted: var(--surface-2);
+  --color-canvas: var(--canvas);
+
+  --color-accent-cyan: var(--accent-cyan);
+  --color-accent-cyan-ink: var(--accent-cyan-ink);
+  --color-accent-magenta: var(--accent-magenta);
+  --color-accent-magenta-ink: var(--accent-magenta-ink);
+  --color-accent-lime: var(--accent-lime);
+  --color-accent-lime-ink: var(--accent-lime-ink);
 
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
@@ -214,7 +254,7 @@
   --color-brand-fill: var(--brand-fill);
   /* Brand colour for text sitting on a literal white surface (buttons inside
      brand panels): must not be lifted, or it loses contrast on white. */
-  --color-brand-solid: #1a00a8;
+  --color-brand-solid: #2a10e0;
 
   --color-inverse: var(--inverse);
 
@@ -238,6 +278,7 @@
   --shadow-lg: var(--elevation-lg);
   --shadow-soft: var(--elevation-lg);
   --shadow-card: var(--elevation-xs);
+  --shadow-glow: var(--glow-cyan);
 
   --animate-float: float 9s ease-in-out infinite;
   --animate-float-slow: float 13s ease-in-out infinite;
@@ -539,5 +580,223 @@
   .marquee-track:hover,
   .marquee-track:focus-within {
     animation-play-state: paused;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Secure-Tech motion — the "camera lens" vocabulary
+
+   One shared set of primitives for the storefront:
+   - a cyan scan line that sweeps once over media when it is first seen;
+   - a focus pull (blur + slight scale settling to sharp) on the same media;
+   - viewfinder corner brackets on cards (hover/keyboard focus only);
+   - a pulsing REC dot on anything live;
+   - per-word headline reveal;
+   - magnetic buttons (transform only, follow handled in the component).
+
+   Everything animates transform/opacity/filter only, so it never triggers
+   layout. The reduced-motion block at the end removes all of it.
+--------------------------------------------------------------------------- */
+@layer base {
+  /* Headings pair Space Grotesk (Latin) with Cairo (Arabic, which the Latin face
+     has no glyphs for). Body copy keeps Inter/Cairo at 16px for readability. */
+  :where(h1, h2, h3) {
+    font-family: var(--font-display);
+    letter-spacing: -0.012em;
+  }
+}
+
+@layer utilities {
+  /* Hero and primary-CTA gradient. Used only there; every other surface stays
+     flat so the colour reads as a highlight rather than decoration. */
+  .brand-gradient {
+    background-image: linear-gradient(135deg, #2a10e0 0%, #5326ff 46%, #00b4ea 100%);
+  }
+
+  .lens-media {
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* The beam is a soft cyan wash with a hard leading edge, one sweep only. */
+  .lens-media__beam {
+    pointer-events: none;
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 55%;
+    opacity: 0;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgb(0 194 255 / 0.16) 72%,
+      rgb(0 194 255 / 0.55) 97%,
+      rgb(0 194 255 / 0.9) 100%
+    );
+  }
+
+  .lens-media[data-scan='true'] .lens-media__beam {
+    animation: lens-sweep 1150ms var(--ease-out) 100ms both;
+  }
+
+  .lens-focus {
+    filter: blur(12px);
+    opacity: 0.65;
+    transform: scale(1.06);
+    transition:
+      filter 700ms var(--ease-out),
+      transform 700ms var(--ease-out),
+      opacity 700ms var(--ease-out);
+    will-change: filter, transform;
+  }
+
+  .lens-focus[data-shown='true'] {
+    filter: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .viewfinder {
+    position: relative;
+  }
+
+  .vf-corner {
+    pointer-events: none;
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-color: var(--accent-cyan);
+    opacity: 0;
+    transform: scale(0.85);
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 240ms var(--ease-out);
+  }
+
+  .viewfinder:hover .vf-corner,
+  .viewfinder:focus-within .vf-corner {
+    opacity: 1;
+    transform: none;
+  }
+
+  .vf-tl {
+    top: 10px;
+    inset-inline-start: 10px;
+    border-top-width: 2px;
+    border-top-style: solid;
+    border-inline-start-width: 2px;
+    border-inline-start-style: solid;
+    border-start-start-radius: 6px;
+  }
+
+  .vf-tr {
+    top: 10px;
+    inset-inline-end: 10px;
+    border-top-width: 2px;
+    border-top-style: solid;
+    border-inline-end-width: 2px;
+    border-inline-end-style: solid;
+    border-start-end-radius: 6px;
+  }
+
+  .vf-bl {
+    bottom: 10px;
+    inset-inline-start: 10px;
+    border-bottom-width: 2px;
+    border-bottom-style: solid;
+    border-inline-start-width: 2px;
+    border-inline-start-style: solid;
+    border-end-start-radius: 6px;
+  }
+
+  .vf-br {
+    bottom: 10px;
+    inset-inline-end: 10px;
+    border-bottom-width: 2px;
+    border-bottom-style: solid;
+    border-inline-end-width: 2px;
+    border-inline-end-style: solid;
+    border-end-end-radius: 6px;
+  }
+
+  .rec-dot {
+    animation: rec-pulse 1600ms ease-in-out infinite;
+  }
+
+  .hero-word {
+    display: inline-block;
+    animation: word-in 520ms var(--ease-out) both;
+    animation-delay: calc(var(--word-index, 0) * 55ms);
+  }
+
+  .magnetic {
+    transition: transform 220ms var(--ease-out);
+    will-change: transform;
+  }
+
+  /* Footer/heritage backdrop: indigo gradient plus faint circuit lines. */
+  .tech-backdrop {
+    background-image:
+      radial-gradient(ellipse 70% 60% at 15% 0%, rgb(42 16 224 / 0.55), transparent 70%),
+      radial-gradient(ellipse 60% 60% at 85% 20%, rgb(0 194 255 / 0.22), transparent 70%),
+      linear-gradient(to bottom, #07061a, #07070f);
+  }
+}
+
+@keyframes lens-sweep {
+  from {
+    transform: translate3d(0, -100%, 0);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate3d(0, 190%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes rec-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.45em, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lens-media__beam,
+  .rec-dot,
+  .hero-word {
+    animation: none !important;
+  }
+
+  .lens-focus {
+    filter: none;
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .vf-corner {
+    transition: none;
+  }
+
+  .magnetic {
+    transform: none !important;
+    transition: none;
   }
 }

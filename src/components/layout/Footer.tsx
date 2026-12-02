@@ -24,6 +24,7 @@ export async function Footer() {
   const t = await getTranslations('footer')
   const tn = await getTranslations('nav')
   const tl = await getTranslations('legal')
+  const ta = await getTranslations('actions')
   const categories = await getCategories()
   const year = new Date().getFullYear()
 
@@ -36,8 +37,27 @@ export async function Footer() {
   }
 
   return (
-    <footer className="mt-24 bg-inverse text-on-inverse-soft">
-      <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
+    <footer className="tech-backdrop relative mt-24 overflow-hidden text-on-inverse-soft">
+      {/* Decorative camera silhouette: pure SVG, so it costs no request and stays
+          sharp at any width. Replace the whole footer background with
+          `public/footer/footer-bg.jpg` art whenever the owner has it. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <svg
+          viewBox="0 0 1200 260"
+          preserveAspectRatio="xMidYMid slice"
+          className="absolute inset-x-0 bottom-0 h-full w-full opacity-[0.07]"
+        >
+          <g fill="none" stroke="#c2b9ff" strokeWidth="2">
+            <circle cx="980" cy="120" r="70" />
+            <circle cx="980" cy="120" r="26" />
+            <path d="M1000 66c40 6 70 34 78 72M960 66c-40 6-70 34-78 72" />
+            <path d="M120 210V70h260v140M120 120h260M250 70v140" />
+            <path d="M0 240h1200" strokeDasharray="12 10" />
+          </g>
+        </svg>
+      </div>
+
+      <Container className="relative grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Logo
             tone="white"
@@ -46,6 +66,24 @@ export async function Footer() {
             sizes="(min-width: 1024px) 265px, 241px"
           />
           <p className="mt-4 max-w-xs text-sm leading-relaxed">{t('tagline')}</p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <a
+              href={site.phoneHref}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-brand-solid transition hover:bg-white/90"
+            >
+              <Phone className="size-3.5" aria-hidden="true" />
+              {ta('call')}
+            </a>
+            <a
+              href={whatsappLink()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold text-on-inverse transition hover:border-accent-cyan/60 hover:bg-white/10"
+            >
+              <MessageCircle className="size-3.5" aria-hidden="true" />
+              {ta('whatsapp')}
+            </a>
+          </div>
           {site.socials.length > 0 ? (
             <ul className="mt-5 flex flex-wrap gap-2">
               {site.socials.map((social) => (

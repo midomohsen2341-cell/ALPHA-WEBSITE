@@ -2,6 +2,7 @@ import Image from 'next/image'
 import { ArrowUpRight } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
 import { CategoryIcon } from '@/components/brand/CategoryIcon'
+import { ViewfinderCorners } from '@/components/motion/ViewfinderCorners'
 import { Link } from '@/i18n/navigation'
 import { pick, type Category } from '@/lib/catalog'
 import { countProductsInCategory } from '@/lib/data'
@@ -29,8 +30,9 @@ export async function CategoryCard({
   return (
     <Link
       href={`/products?category=${category.slug}`}
-      className="group flex h-full flex-col rounded-card border border-line bg-surface p-5 shadow-card transition duration-300 hover:-translate-y-1 hover:border-brand/25 hover:shadow-soft"
+      className="viewfinder group flex h-full flex-col rounded-card border border-line bg-surface p-5 shadow-card transition duration-300 hover:-translate-y-1 hover:border-brand/25 hover:shadow-soft"
     >
+      <ViewfinderCorners className="absolute inset-0 z-10" />
       {imagePath ? (
         <div className="relative mb-4 aspect-[16/10] overflow-hidden rounded-tile bg-muted">
           <Image
@@ -41,7 +43,23 @@ export async function CategoryCard({
             className="object-cover"
           />
         </div>
-      ) : null}
+      ) : (
+        <div className="relative mb-4 aspect-[16/10] overflow-hidden rounded-tile bg-[linear-gradient(140deg,#100b3a_0%,#2a10e0_58%,#0079a8_100%)]">
+          <span aria-hidden="true" className="brand-grid absolute inset-0 opacity-40 [--grid-rgb:194_224_255]" />
+          <span
+            aria-hidden="true"
+            className="absolute -end-6 -top-8 size-32 rounded-full border border-white/10"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute -end-2 -top-3 size-20 rounded-full border border-white/10"
+          />
+          <span className="absolute inset-0 grid place-items-center">
+            <CategoryIcon slug={category.slug} className="size-14 text-white/85" />
+          </span>
+          <span aria-hidden="true" className="absolute inset-x-6 bottom-4 h-px bg-gradient-to-r from-transparent via-accent-cyan to-transparent opacity-80" />
+        </div>
+      )}
 
       <div className="flex items-start justify-between">
         <span

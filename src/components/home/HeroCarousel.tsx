@@ -3,8 +3,10 @@
 import Image from 'next/image'
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { CategoryIcon } from '@/components/brand/CategoryIcon'
+import { Magnetic } from '@/components/motion/Magnetic'
+import { ScanFrame } from '@/components/motion/ScanFrame'
 import { Container } from '@/components/ui/Container'
 import { Link } from '@/i18n/navigation'
 import { nextIndex, swipeDirection } from '@/lib/carousel'
@@ -43,6 +45,7 @@ export function HeroCarousel({ slides, images = [] }: Props) {
   const [userPaused, setUserPaused] = useState(false)
   const [interacting, setInteracting] = useState(false)
   const touchStartX = useRef<number | null>(null)
+  const sectionRef = useRef<HTMLElement>(null)
 
   const total = slides.length
   const slide = slides[index] ?? slides[0]
@@ -55,6 +58,42 @@ export function HeroCarousel({ slides, images = [] }: Props) {
     query.addEventListener('change', sync)
     return () => query.removeEventListener('change', sync)
   }, [])
+
+  // Depth: one rAF-throttled write of --hero-x / --hero-y on the section, so the
+  // decorative layers and the artwork drift at different speeds without a
+  // React render per pointer move. Off for reduced motion and touch pointers.
+  useEffect(() => {
+    const section = sectionRef.current
+    if (!section || reduceMotion) return
+    let frame = 0
+    let nextX = 0
+    let nextY = 0
+    const apply = () => {
+      frame = 0
+      section.style.setProperty('--hero-x', nextX.toFixed(3))
+      section.style.setProperty('--hero-y', nextY.toFixed(3))
+    }
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(apply)
+    }
+    const onPointer = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return
+      nextX = (event.clientX / window.innerWidth - 0.5) * 2
+      nextY = (event.clientY / window.innerHeight - 0.5) * 2
+      queue()
+    }
+    const onScroll = () => {
+      nextY = Math.max(-0.5, Math.min(0.5, window.scrollY / 900))
+      queue()
+    }
+    window.addEventListener('pointermove', onPointer, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(frame)
+    }
+  }, [reduceMotion])
 
   useEffect(() => {
     if (!autoPlaying) return
@@ -81,6 +120,7 @@ export function HeroCarousel({ slides, images = [] }: Props) {
 
   return (
     <section
+      ref={sectionRef}
       aria-label={t('region')}
       aria-roledescription="carousel"
       className="relative overflow-hidden"
@@ -91,10 +131,25 @@ export function HeroCarousel({ slides, images = [] }: Props) {
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <div aria-hidden="true" className="brand-grid absolute inset-0" />
+      <div
+        aria-hidden="true"
+        className="brand-grid absolute inset-0"
+        style={{ transform: 'translate3d(calc(var(--hero-x, 0) * -12px), calc(var(--hero-y, 0) * -8px), 0)' }}
+      />
       <div
         aria-hidden="true"
         className="absolute inset-x-0 top-0 h-[560px] bg-gradient-to-b from-brand-tint/80 via-brand-tint/30 to-transparent"
+      />
+      {/* Two slow ambient lights: indigo behind the copy, cyan behind the art. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -start-24 top-4 size-[420px] rounded-full bg-[radial-gradient(circle,rgb(42_16_224/0.22),transparent_68%)] blur-2xl"
+        style={{ transform: 'translate3d(calc(var(--hero-x, 0) * 16px), calc(var(--hero-y, 0) * 12px), 0)' }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -end-20 bottom-0 size-[380px] rounded-full bg-[radial-gradient(circle,rgb(0_194_255/0.24),transparent_70%)] blur-2xl"
+        style={{ transform: 'translate3d(calc(var(--hero-x, 0) * -22px), calc(var(--hero-y, 0) * -14px), 0)' }}
       />
 
       <Container className="relative grid gap-10 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-20">
@@ -106,7 +161,31 @@ export function HeroCarousel({ slides, images = [] }: Props) {
             </span>
 
             <h1 className="mt-6 text-4xl font-bold leading-[1.12] tracking-tight text-ink sm:text-5xl lg:text-[3.35rem]">
-              {pick(slide.title, locale)} <span className="text-brand">{pick(slide.accent, locale)}</span>
+              {/* Word by word, 55ms apart: the headline lands instead of
+                  appearing all at once. Spaces stay inside the spans so the
+                  sentence still reads as one string. */}
+              {pick(slide.title, locale)
+                .split(' ')
+                .map((word, wordIndex, words) => (
+                  <Fragment key={`${word}-${wordIndex}`}>
+                    <span
+                      className="hero-word"
+                      style={{ '--word-index': wordIndex } as React.CSSProperties}
+                    >
+                      {word}
+                    </span>
+                    {/* The space sits outside the span: a trailing space inside an
+                        inline-block is trimmed, which glued the words together. */}
+                    {wordIndex < words.length - 1 ? ' ' : null}
+                  </Fragment>
+                ))}
+              {' '}
+              <span
+                className="hero-word text-brand"
+                style={{ '--word-index': pick(slide.title, locale).split(' ').length } as React.CSSProperties}
+              >
+                {pick(slide.accent, locale)}
+              </span>
             </h1>
 
             <p className="mt-5 max-w-xl text-sm leading-relaxed text-ink-soft sm:text-base">
@@ -114,13 +193,15 @@ export function HeroCarousel({ slides, images = [] }: Props) {
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href={slide.primary.href}
-                className="inline-flex items-center gap-2 rounded-full bg-brand-fill px-6 py-3.5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-fill-hover"
-              >
-                {pick(slide.primary.label, locale)}
-                <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
-              </Link>
+              <Magnetic>
+                <Link
+                  href={slide.primary.href}
+                  className="brand-gradient inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-[0_18px_40px_-20px_rgb(42_16_224/0.9)] transition hover:brightness-110"
+                >
+                  {pick(slide.primary.label, locale)}
+                  <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+                </Link>
+              </Magnetic>
               <Link
                 href={slide.secondary.href}
                 className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-6 py-3.5 text-sm font-semibold text-ink transition hover:border-brand/30 hover:text-brand"
@@ -218,13 +299,16 @@ function SlideArt({
       <div aria-hidden="true" className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-brand-tint/70 blur-2xl" />
 
       {image ? (
-        <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] bg-brand shadow-soft">
+        <ScanFrame
+          replayKey={slide.key}
+          className="relative aspect-[4/3] rounded-[2rem] bg-brand shadow-soft"
+        >
           <Image
             src={image}
             alt=""
             fill
             priority={index === 0}
-            sizes="(min-width: 1024px) 440px, 90vw"
+            sizes="(min-width: 1024px) 480px, 92vw"
             className="object-cover"
           />
           <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4">
@@ -240,7 +324,7 @@ function SlideArt({
               {counter}
             </span>
           </div>
-        </div>
+        </ScanFrame>
       ) : (
         <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-brand via-brand to-brand-dark p-6 shadow-soft">
           <div
